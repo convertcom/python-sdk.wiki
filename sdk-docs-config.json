@@ -1,0 +1,107 @@
+{
+  "Quickstart.md": {
+    "title": "Python Quickstart",
+    "slug": "python-quickstart",
+    "category_uri": "quickstarts",
+    "position": 3,
+    "excerpt": "Get running with the Python SDK in 5 minutes"
+  },
+  "Installation.md": {
+    "title": "Installation",
+    "slug": "python-installation",
+    "category_uri": "sdk-python",
+    "position": 1,
+    "excerpt": "Install via pip, uv, or Poetry — Python 3.9+"
+  },
+  "Initialization.md": {
+    "title": "Initialization",
+    "slug": "python-initialization",
+    "category_uri": "sdk-python",
+    "position": 2,
+    "excerpt": "SDK Key vs. direct config, sync init, opt-in RefreshConfig"
+  },
+  "Configuration.md": {
+    "title": "Configuration Options",
+    "slug": "python-configuration",
+    "category_uri": "sdk-python",
+    "position": 3,
+    "excerpt": "Field-by-field reference for SDKConfig, TransportConfig, TrackingConfig, RefreshConfig"
+  },
+  "TypeHints.md": {
+    "title": "Type Hints",
+    "slug": "python-type-hints",
+    "category_uri": "sdk-python",
+    "position": 4,
+    "excerpt": "Frozen dataclasses, Protocols, enums, and the error hierarchy"
+  },
+  "CodeExamples.md": {
+    "title": "Code Examples",
+    "slug": "python-code-examples",
+    "category_uri": "sdk-python",
+    "position": 5,
+    "excerpt": "Complete Python examples for every public method"
+  },
+  "Diagnostics.md": {
+    "title": "Diagnostics & Support",
+    "slug": "python-diagnostics",
+    "category_uri": "sdk-python",
+    "position": 6,
+    "excerpt": "Logging, error codes, diagnose_* methods, and bug-report workflows"
+  },
+  "Extending.md": {
+    "title": "Extending the SDK",
+    "slug": "python-extending",
+    "category_uri": "sdk-python",
+    "position": 7,
+    "excerpt": "Custom Transport, DataStore, and EventBus Protocols"
+  },
+  "Testing.md": {
+    "title": "Testing",
+    "slug": "python-testing",
+    "category_uri": "sdk-python",
+    "position": 8,
+    "excerpt": "pytest patterns, parity fixtures, mypy, CI gates"
+  },
+  "AsyncAndFrameworks.md": {
+    "title": "Async and Framework Integrations",
+    "slug": "python-async-frameworks",
+    "category_uri": "sdk-python",
+    "position": 9,
+    "excerpt": "Phase 3 design intent — AsyncCore and Django/FastAPI/Flask helpers"
+  },
+  "MigrationFromJavascript.md": {
+    "title": "Migrating from the JavaScript SDK",
+    "slug": "python-migration-from-javascript",
+    "category_uri": "sdk-python",
+    "position": 10,
+    "excerpt": "Concept map and side-by-side examples"
+  },
+  "MigrationFromRest.md": {
+    "title": "Migrating from Raw REST",
+    "slug": "python-migration-from-rest",
+    "category_uri": "sdk-python",
+    "position": 11,
+    "excerpt": "Replacing manual httpx calls with the SDK"
+  },
+  "Roadmap.md": {
+    "title": "Roadmap",
+    "slug": "python-roadmap",
+    "category_uri": "sdk-python",
+    "position": 12,
+    "excerpt": "Phase 1 (MVP), Phase 2 (long-running), Phase 3 (async + frameworks)"
+  },
+  "ReleaseProcess.md": {
+    "title": "Release Process",
+    "slug": "python-release-process",
+    "category_uri": "sdk-python",
+    "position": 13,
+    "excerpt": "CI gates, dependency bounds, tag-driven publish to PyPI via OIDC"
+  },
+  "Changelog.md": {
+    "title": "Changelog",
+    "slug": "python-changelog",
+    "category_uri": "sdk-python",
+    "position": 14,
+    "excerpt": "Release history"
+  }
+}
