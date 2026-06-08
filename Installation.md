@@ -1,19 +1,23 @@
 # Installation
 
-The Convert Python SDK is published to PyPI as `convert-python-sdk` and imports
-as `convert_sdk`.
+The Convert Python SDK is published to PyPI as **`convert-python-sdk`** and
+imports as **`convert_sdk`**. The two names differ by design — the hyphenated
+name is the PyPI discoverability surface; the snake_case name is the ergonomic
+import path.
 
 ## Requirements
 
 | Requirement | Version |
 |-------------|---------|
 | Python | `>=3.9` |
-| `httpx` (default transport) | `>=0.28,<1.0` |
-| Operating system | Any platform CPython runs on (Linux, macOS, Windows) |
+| `httpx` (bundled transport) | `>=0.28,<1.0` |
+| Operating system | Linux, macOS, Windows (any platform CPython supports) |
 
-The SDK has **no Django, Flask, FastAPI, or JavaScript runtime dependency** in
-its core distribution — it works in any standard Python process (script,
-WSGI/ASGI request handler, Lambda, Celery worker, CLI).
+`httpx` is the SDK's **only** runtime dependency and is only used in `sdk_key`
+(remote-config) mode. There is no Django, Flask, FastAPI, `pydantic`, `mmh3`,
+or JavaScript runtime dependency in the core distribution. The SDK works in any
+standard Python process: WSGI/ASGI handlers, Lambda functions, Celery workers,
+CLI scripts.
 
 ## Install with pip
 
@@ -33,10 +37,10 @@ uv add convert-python-sdk
 poetry add convert-python-sdk
 ```
 
-## Pinning the version
+## Pinning to a compatible-release range
 
-For reproducible builds, pin to a compatible-release range in your dependency
-file:
+For reproducible builds, pin to a compatible-release range rather than an exact
+version:
 
 ```toml
 # pyproject.toml
@@ -46,77 +50,19 @@ dependencies = [
 ]
 ```
 
-The SDK follows [Semantic Versioning](https://semver.org/) — `0.x` releases may
+The SDK follows [Semantic Versioning](https://semver.org/). `0.x` releases may
 contain breaking changes between minor versions; `1.x` and beyond hold
 backwards-compatibility within each major.
 
-## Importing
-
-The public API is exposed at the top-level `convert_sdk` package:
-
-```python
-from convert_sdk import (
-    Core,
-    Context,
-    SDKConfig,
-    TransportConfig,
-    RefreshConfig,
-    # result types
-    ExperienceResult,
-    FeatureResult,
-    FeatureStatus,
-    ConversionResult,
-    ConversionStatus,
-    CustomSegmentsResult,
-    # diagnostic types
-    DiagnosticReason,
-    ExperienceDiagnostic,
-    FeatureDiagnostic,
-    GoalDiagnostic,
-    EntityDiagnostic,
-    # lifecycle events
-    LifecycleEvent,
-    # ports (Protocols)
-    DataStore,
-    # default adapters
-    InMemoryDataStore,
-    # errors
-    ConvertSDKError,
-    ConfigError,
-    InvalidConfigError,
-    ConfigLoadError,
-    TransportError,
-    TrackingDeliveryError,
-)
-```
-
-Types that are not top-level exports but are stable for direct import:
-
-```python
-# Lifecycle event payloads (distinct frozen dataclasses, not a single generic payload)
-from convert_sdk.events import ConversionEventPayload, QueueReleasedPayload
-
-# Tracking programmer-misuse errors (not top-level exports)
-from convert_sdk.errors import TrackingError, ConversionDataError
-
-# Transport and EventBus ports (not top-level exports)
-from convert_sdk.ports.transport import Transport
-from convert_sdk.ports.event_bus import EventBus, EventHandler
-```
-
-## Verifying the install
+## Verify the install
 
 ```bash
 python -c "import convert_sdk; print(convert_sdk.__version__)"
 ```
 
-Or run the smoke-test example from the python-sdk repository:
+Expected output: `0.1.0` (or the installed version).
 
-```bash
-python examples/direct_config.py
-```
-
-## Optional: pre-release versions
+## Pre-release versions
 
 Pre-release builds (alpha, beta, rc) are tagged on PyPI. To install the latest
 pre-release:
@@ -125,16 +71,105 @@ pre-release:
 pip install --pre convert-python-sdk
 ```
 
+## Import cheat-sheet
+
+Everything in the table below is importable directly from the top-level
+`convert_sdk` package. These are the only exports the SDK guarantees as stable
+public API.
+
+```python
+from convert_sdk import (
+    # Entry points
+    Core,
+    Context,
+
+    # Initialization config
+    SDKConfig,
+    TransportConfig,
+    RefreshConfig,          # opt-in automatic config refresh (Phase 2)
+
+    # Typed evaluation results
+    ExperienceResult,
+    FeatureResult,
+    FeatureStatus,
+    ConversionResult,
+    ConversionStatus,
+    CustomSegmentsResult,
+
+    # Diagnostic surface
+    DiagnosticReason,
+    ExperienceDiagnostic,
+    FeatureDiagnostic,
+    GoalDiagnostic,
+    EntityDiagnostic,
+
+    # Lifecycle events
+    LifecycleEvent,
+
+    # Persistence boundary
+    DataStore,              # Protocol — type-annotate your own adapter against this
+    InMemoryDataStore,      # default adapter (used when SDKConfig.data_store is None)
+
+    # Error hierarchy
+    ConvertSDKError,
+    ConfigError,
+    InvalidConfigError,
+    ConfigLoadError,
+    TransportError,
+    TrackingDeliveryError,
+
+    # SDK version
+    __version__,
+)
+```
+
+### Submodule imports for extension authors
+
+These are stable for direct import by authors implementing custom adapters. They
+are not re-exported at the top level by design.
+
+```python
+# Transport Protocol — implement this to swap in your own HTTP client
+from convert_sdk.ports.transport import Transport
+
+# EventBus Protocol and handler type — implement to substitute the event bus
+from convert_sdk.ports.event_bus import EventBus, EventHandler
+```
+
+### Minimum working import
+
+For most applications, only a handful of names are needed:
+
+```python
+from convert_sdk import Core, SDKConfig
+```
+
+Everything else can be imported on demand as your usage expands.
+
 ## Replacing the default transport
 
-If you cannot use `httpx` (corporate proxy, mTLS, async runtime), implement the
-`Transport` Protocol with your own client and pass it to `Core`. The SDK has
-**no hard dependency on httpx at evaluation time** — the dependency is only
-used by the bundled `httpx`-backed transport adapter. See
-[Extending — Substituting the transport](Extending#substituting-the-transport).
+If you cannot use `httpx` (corporate proxy, mTLS, custom retry policy), implement
+the `Transport` Protocol with your own HTTP client and inject it into `Core`:
 
-## Next Steps
+```python
+from convert_sdk import Core, SDKConfig
+from convert_sdk.ports.transport import Transport
 
-- [Quickstart](Quickstart) — first experiment in 5 minutes
-- [Initialization](Initialization) — SDK key vs. direct config
-- [Configuration](Configuration) — full options reference
+class MyTransport:          # structural — no subclassing needed
+    def fetch_config(self, config: SDKConfig) -> dict: ...
+    def send_tracking(self, config: SDKConfig, payload: dict) -> None: ...
+    def close(self) -> None: ...
+
+core = Core(SDKConfig(sdk_key="..."), transport=MyTransport()).initialize()
+```
+
+The SDK has **no hard dependency on `httpx` at evaluation time** — `httpx` is
+only used by the bundled adapter. See [Extending](Extending) for the full
+protocol contract and injection patterns.
+
+## Next steps
+
+- [Quickstart](Quickstart) — first variation in 5 minutes
+- [Initialization](Initialization) — `sdk_key` vs. direct config, `RefreshConfig`
+- [Configuration](Configuration) — full `SDKConfig` options reference
+- [Extending](Extending) — custom transport, storage, and event-bus adapters

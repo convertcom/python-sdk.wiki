@@ -1,45 +1,24 @@
 # Initialization
 
-The SDK entry point is `Core`. You pass an `SDKConfig` at construction time and
-call `initialize()`. Once `core.is_ready` is `True`, you can create visitor
-contexts.
+`Core` is the SDK entry point. You construct it with an `SDKConfig`, then call
+`initialize()`. An `SDKConfig` must carry **exactly one** config source:
 
-Public symbols referenced here are importable from `convert_sdk` —
-`Core`, `SDKConfig`, `TransportConfig`, `RefreshConfig`.
+- `data` — a preloaded config dict. Initialization makes **no network call**.
+  Ideal for unit tests, CI, and any environment that loads config out of band.
+- `sdk_key` — the SDK fetches config over HTTPS through the built-in
+  `httpx`-backed transport. `initialize()` is synchronous and blocks until the
+  fetch completes or raises.
 
-## SDK key mode
+Both forms return the same `Core` instance from `initialize()`, at which point
+`core.is_ready` is `True`.
 
-Use `sdk_key` when you want the SDK to fetch the project config from the Convert
-CDN at startup. The fetch is synchronous and blocking; network failures raise
-`ConfigLoadError`.
+Public symbols used on this page are importable from `convert_sdk`:
+`Core`, `SDKConfig`, `TransportConfig`, `RefreshConfig`, `LifecycleEvent`,
+`InvalidConfigError`, `ConfigLoadError`, `TransportError`.
 
-```python
-import os
+## Direct config (offline, no network)
 
-from convert_sdk import Core, SDKConfig, TransportConfig
-
-core = Core(
-    SDKConfig(
-        sdk_key=os.environ["CONVERT_SDK_KEY"],
-        environment="production",
-        transport=TransportConfig(
-            base_url="https://cdn-4.convertexperiments.com",
-            timeout=5.0,
-        ),
-    )
-).initialize()
-
-assert core.is_ready
-```
-
-The `TransportConfig.auth_secret`, if present, is sent as a `Bearer` token in
-the `Authorization` header when fetching config and delivering tracking events.
-
-## Direct config mode
-
-Use `data` when you want to supply the project config yourself — from a file, a
-cache, or an inline dict. No network call is made. This mode is ideal for tests,
-CI, and local development.
+Pass a config dict as `data=`. No transport is constructed or used:
 
 ```python
 from convert_sdk import Core, SDKConfig
@@ -47,50 +26,76 @@ from convert_sdk import Core, SDKConfig
 project_config = {
     "account_id": "1001",
     "project": {"id": "2002", "name": "Demo"},
-    "features": [],
     "experiences": [],
+    "features": [],
     "goals": [],
 }
 
 core = Core(SDKConfig(data=project_config)).initialize()
-
 assert core.is_ready
 ```
 
-## SDKConfig fields
+This form is safe in unit tests, offline tooling, and environments where config
+is managed outside the SDK. No `httpx` client is created.
 
-| Field | Type | Default | Purpose |
-|-------|------|---------|---------|
-| `sdk_key` | `str \| None` | `None` | Convert project SDK key (remote mode) |
-| `data` | `dict \| None` | `None` | Inline config payload (direct/offline mode) |
-| `environment` | `str \| None` | `None` | Environment filter applied to experience eligibility |
-| `cache_level` | `str \| None` | `None` | `"low"` appends a low-cache hint to the config route |
-| `transport` | `TransportConfig` | see below | Network settings for config-fetch and tracking |
-| `batch_size` | `int` | `10` | Events per tracking batch before auto-release |
-| `auto_flush_interval_ms` | `int \| None` | `None` | Opt-in periodic flush in milliseconds |
-| `data_store` | `DataStore \| None` | `None` | Optional persistence adapter |
-| `logger` | `logging.Logger \| None` | `None` | Optional caller-supplied logger |
-| `refresh` | `RefreshConfig \| None` | `None` | Opt-in background config refresh |
+## SDK key mode (remote config fetch)
 
-Exactly one of `sdk_key` or `data` must be provided; passing neither raises
-`InvalidConfigError`.
+Read the key from the environment — never hard-code credentials:
 
-Note: there is **no `TrackingConfig` class** — tracking queue settings are
-fields directly on `SDKConfig` (`batch_size`, `auto_flush_interval_ms`).
+```python
+import os
+from convert_sdk import Core, SDKConfig
 
-## TransportConfig fields
+core = Core(SDKConfig(sdk_key=os.environ["CONVERT_SDK_KEY"])).initialize()
+assert core.is_ready
+```
 
-| Field | Default | Purpose |
-|-------|---------|---------|
-| `base_url` | `https://cdn-4.convertexperiments.com` | HTTPS base URL for config-fetch. Non-HTTPS raises `TransportError`. |
-| `timeout` | `10.0` | Per-request timeout in seconds |
-| `auth_secret` | `None` | Optional bearer token for config and tracking requests |
-| `headers` | `{}` | Extra HTTP headers appended to every config request |
-| `verify_tls` | `True` | Whether to verify TLS certificates |
+`initialize()` fetches config over HTTPS from `https://cdn-4.convertexperiments.com`
+and blocks until the response arrives. Network failures raise `ConfigLoadError`;
+malformed config raises `InvalidConfigError`. A non-HTTPS `base_url` raises
+`TransportError` at `TransportConfig` construction, before any network I/O
+(NFR8: TLS-only transport).
 
-## Context manager lifecycle
+Customise the transport endpoint, timeout, or TLS behavior via
+`TransportConfig` on `SDKConfig.transport`:
 
-`Core` is a context manager — resources are released cleanly on exit:
+```python
+import os
+from convert_sdk import Core, SDKConfig, TransportConfig
+
+core = Core(
+    SDKConfig(
+        sdk_key=os.environ["CONVERT_SDK_KEY"],
+        environment="staging",
+        transport=TransportConfig(
+            base_url="https://cdn-4.convertexperiments.com",
+            timeout=5.0,
+            auth_secret=os.environ.get("CONVERT_AUTH_SECRET"),
+        ),
+    )
+).initialize()
+```
+
+You can also request a low-cache config route, which matches the JS SDK
+`_conv_low_cache=1` query parameter:
+
+```python
+import os
+from convert_sdk import Core, SDKConfig
+
+core = Core(
+    SDKConfig(
+        sdk_key=os.environ["CONVERT_SDK_KEY"],
+        cache_level="low",
+    )
+).initialize()
+```
+
+## Context-manager lifecycle
+
+`Core` implements the context-manager protocol. Prefer it in long-lived services
+and scripts so transport resources are always released — even if an exception is
+raised inside the block:
 
 ```python
 from convert_sdk import Core, SDKConfig
@@ -98,53 +103,90 @@ from convert_sdk import Core, SDKConfig
 with Core(SDKConfig(data=project_config)).initialize() as core:
     context = core.create_context("visitor-001")
     result = context.run_experience("checkout-experiment")
-# Core.close() called automatically on exit
+    # ... evaluate / track ...
+# core.close() is called automatically on exit, stopping background threads
+# and closing the httpx transport if Core created it.
 ```
 
-## Error types raised during initialization
+Using the context-manager form is equivalent to calling `core.close()` in a
+`finally` block.
 
-| Error | When raised |
-|-------|-------------|
-| `InvalidConfigError` | Neither `sdk_key` nor `data` was provided, or the payload shape is invalid |
-| `ConfigLoadError` | Network or HTTP error while fetching config with `sdk_key` |
-| `TransportError` | Non-HTTPS `base_url` or other transport configuration failure |
+## Creating visitor contexts
 
-All three are subclasses of `ConvertSDKError` and carry `.code` and `.context`
-attributes for structured error handling:
+Once initialized, call `core.create_context(visitor_id)` to get a
+per-visitor `Context`. Pass `visitor_attributes` for audience qualification:
 
 ```python
-from convert_sdk import ConfigLoadError
-
-try:
-    core = Core(SDKConfig(sdk_key=os.environ["CONVERT_SDK_KEY"])).initialize()
-except ConfigLoadError as exc:
-    print(exc.code, exc.context)
+context = core.create_context(
+    "visitor-abc",
+    visitor_attributes={"country": "DE", "plan": "pro"},
+)
 ```
+
+Attributes are copied defensively — later mutations to the dict you pass never
+affect the context. The `context` is caller-scoped; `Core` does not cache it.
+Create one per request (or per visitor lifetime) and reuse it within that scope.
+
+See [Visitor Context](visitor-context) for the full per-visitor API.
 
 ## Reusing Core across requests
 
-`Core` is designed to be a long-lived singleton. Create one instance at
-application startup and reuse it across requests. The tracking queue owned by
-`Core` is thread-safe; concurrent `track_conversion()` and `core.flush()` calls
-from different threads will not corrupt it.
+`Core` is designed as a long-lived singleton. Create one instance at application
+startup and share it across requests. The tracking queue and snapshot are
+thread-safe:
 
 ```python
-# application startup
-core = Core(SDKConfig(data=project_config)).initialize()
+# Application startup (module level or app factory):
+core = Core(SDKConfig(sdk_key=os.environ["CONVERT_SDK_KEY"])).initialize()
 
-# per-request handler
+# Per-request handler:
 def handle_request(visitor_id: str) -> None:
     context = core.create_context(visitor_id)
     result = context.run_experience("checkout-flow")
     ...
 ```
 
-## Automatic config refresh (opt-in)
+## Error handling
 
-Long-running services can opt into background config refresh by passing a
-`RefreshConfig` to `SDKConfig.refresh`. Without a `RefreshConfig`, no
-background activity runs and behavior is identical to the MVP — the
-default is `refresh=None`.
+Errors raised during initialization are all subclasses of `ConvertSDKError`:
+
+| Error class | When raised |
+|-------------|-------------|
+| `InvalidConfigError` | Neither `sdk_key` nor `data` provided; both provided; `sdk_key` is empty; `data` is not a dict; `cache_level` invalid; `batch_size` / `auto_flush_interval_ms` invalid |
+| `ConfigLoadError` | Network or HTTP error while fetching config with `sdk_key` |
+| `TransportError` | Non-HTTPS `base_url`, or transport construction failure |
+
+```python
+import os
+from convert_sdk import Core, SDKConfig, ConfigLoadError, InvalidConfigError
+
+try:
+    core = Core(SDKConfig(sdk_key=os.environ["CONVERT_SDK_KEY"])).initialize()
+except ConfigLoadError as exc:
+    # Network error or non-2xx response fetching the config.
+    print("config fetch failed:", exc)
+except InvalidConfigError as exc:
+    # Config payload is malformed (missing required fields, wrong types, etc.)
+    print("invalid config:", exc)
+```
+
+After `initialize()` succeeds, normal evaluation and tracking outcomes are
+**never raised** — they are returned as typed result objects (e.g.
+`ExperienceResult | None`, `ConversionResult`). Exceptions signal programmer
+errors or delivery failures only.
+
+## Automatic config refresh (opt-in, remote mode)
+
+> **Post-MVP (Phase 2, FR31).** Off by default. Omitting `refresh=`
+> (or passing `refresh=None`) preserves MVP behavior: **no daemon thread,
+> no refresh events, no added cost.**
+
+Long-running services can opt into periodic background config refresh by
+supplying a `RefreshConfig` on `SDKConfig.refresh`. The SDK starts one daemon
+worker thread that re-fetches config on a configurable interval and
+**atomically swaps** the immutable snapshot. In-flight evaluations always see
+a single coherent snapshot — the swap is mutex-guarded (see
+[ADR 0001](https://github.com/convertcom/python-sdk/blob/main/docs/adr/0001-config-refresh-concurrency-and-backoff.md)).
 
 ```python
 import os
@@ -153,72 +195,80 @@ from convert_sdk import Core, SDKConfig, RefreshConfig
 core = Core(
     SDKConfig(
         sdk_key=os.environ["CONVERT_SDK_KEY"],
-        environment="production",
         refresh=RefreshConfig(
-            interval_seconds=300.0,        # refresh every 5 minutes
-            jitter_seconds=30.0,           # +/- 30s to avoid herding instances
-            backoff_factor=2.0,            # exponential backoff on failures
-            backoff_max_seconds=600.0,     # cap retries at 10 minutes apart
+            interval_seconds=300.0,     # base poll period (default: 5 minutes)
+            jitter_seconds=30.0,        # +U(0, jitter) per cycle — avoids thundering herd
+            backoff_factor=2.0,         # exponential backoff multiplier on failures
+            backoff_max_seconds=600.0,  # backoff ceiling (never tight-loops on failure)
         ),
     )
 ).initialize()
+
+# Optionally trigger an immediate out-of-band refresh:
+core.refresh_now()   # fire-and-forget; returns before the fetch completes
+
+# Graceful shutdown stops the worker thread:
+core.close()
 ```
 
-### Behavior
-
-- Refresh runs on a daemon thread inside `Core`. The thread starts at
-  `initialize()` time and stops at `core.close()` (or when the host process
-  exits).
-- Each successful refresh that produces a different snapshot replaces the live
-  snapshot through a single atomic swap. In-flight evaluations see either the
-  old or new snapshot, never a partial state.
-- Background failures **never** raise into the host process. The worker thread
-  is daemon-mode, so it does not block process exit.
+`refresh_now()` is a safe no-op when refresh is disabled (`refresh=None`),
+when the SDK is in direct-config (`data`) mode, or before `initialize()`.
 
 ### CONFIG_UPDATED lifecycle event
 
-On every successful swap the SDK emits `LifecycleEvent.CONFIG_UPDATED` on the
-event bus. Subscribe to bust any caches you derive from config:
+On every successful snapshot swap the SDK emits `LifecycleEvent.CONFIG_UPDATED`
+on the event bus, carrying the new `account_id`, `project_id`, and per-type
+`entity_counts`. Subscribe to bust any caches derived from config:
 
 ```python
 from convert_sdk import LifecycleEvent
 
-core.on(LifecycleEvent.CONFIG_UPDATED, lambda payload, error=None: my_cache.clear())
+core.on(
+    LifecycleEvent.CONFIG_UPDATED,
+    lambda payload, error=None: my_cache.clear(),
+)
 ```
 
-### Manual refresh
+Handlers registered with `core.on(event, handler)` are safe to call before
+`initialize()`. A handler that raises is isolated and logged; it never disrupts
+evaluation or delivery.
 
-Call `core.refresh_now()` to trigger an attempt immediately:
+### Context objects and snapshot coherence
 
-```python
-core.refresh_now()   # fire-and-forget
-```
+A `Context` retains the snapshot that was current **when it was created**. This
+gives each request a coherent view for its full duration even if a refresh fires
+mid-request. Create a fresh context (per request or per visitor interaction) to
+pick up the latest config.
 
-With refresh disabled (`SDKConfig.refresh=None`), `refresh_now()` is a no-op.
+### Threading and process model
 
-### Long-lived Context objects and refresh
+- One refresh worker per `Core` instance, running as a **daemon thread**.
+- Refresh is **process-local** — no cross-process coordination.
+- Background failures **never crash the host process**. The prior good snapshot
+  keeps serving and the failure is logged through the diagnostic logger.
+- **Do not** rely on refresh surviving a `fork()` without `exec()`. The daemon
+  thread is not duplicated into the child. In pre-fork servers (Gunicorn,
+  Celery prefork) **re-initialize the SDK in each worker process** after fork.
+- Supplying a `RefreshConfig` in direct-config (`data`) mode starts no worker —
+  there is no remote endpoint to poll — and the SDK logs a `refresh.skipped`
+  diagnostic.
 
-Refreshes update the snapshot for **new** contexts. Existing `Context` objects
-retain whatever snapshot was current when they were created — a `Context`
-represents a coherent view of the project for the duration of a request or unit
-of work.
+### RefreshConfig validation
 
-### Process model expectations
+A misconfigured `RefreshConfig` raises `InvalidConfigError` at construction:
 
-- One refresher per `Core` instance.
-- Auto-refresh under `os.fork()` without `exec` is **not** supported — the
-  forked child inherits a stopped daemon thread. In pre-fork servers (Gunicorn,
-  Celery prefork) re-initialize the SDK in each worker process after fork.
-- `Core.close()` and the context-manager form stop the refresher cleanly.
+| Rule | Error condition |
+|------|----------------|
+| `interval_seconds > 0` | Zero or negative value |
+| `0 <= jitter_seconds <= interval_seconds` | Negative, or greater than interval |
+| `backoff_factor >= 1.0` | Less than 1.0 |
+| `backoff_max_seconds >= interval_seconds` | Less than interval |
 
-### Direct-config mode
-
-If `SDKConfig.data` is set, there is no remote endpoint to refresh from.
-Setting `refresh=RefreshConfig(...)` in this mode logs a `refresh.skipped`
-diagnostic and does not start a worker.
+See the full field reference in [Configuration](Configuration).
 
 ## What to read next
 
-- [Configuration](Configuration) — full `SDKConfig` / `TransportConfig` / `RefreshConfig` reference
-- [Code Examples](CodeExamples) — `run_experience`, `run_feature`, `track_conversion`, `core.flush`
-- [Extending](Extending) — swap the transport, data store, or observe lifecycle events
+- [Configuration](Configuration) — field-by-field reference for `SDKConfig`, `TransportConfig`, `RefreshConfig`
+- [Code Examples](CodeExamples) — `run_experience`, `run_feature`, `track_conversion`, `core.flush`, lifecycle events
+- [Visitor Context](visitor-context) — `create_context`, `set_attributes`, `set_segments`
+- [Extending](Extending) — custom transport, custom data store, event-bus observers

@@ -1,31 +1,24 @@
 # Migrating from the JavaScript SDK
 
-This guide is for teams that are familiar with the Convert JavaScript SDK and
-want to adopt the Python SDK — either porting backend Node.js code to Python or
-sharing mental models with a JavaScript front end.
-
-The two SDKs are **behaviorally equivalent**: the same `(visitor_id, experience_id)`
-pair produces the same variation in both. The API surface uses Pythonic conventions
-rather than JavaScript idioms.
+If you know the Convert FullStack **JavaScript SDK**, the Python SDK will feel conceptually familiar — same bucketing algorithm, same feature resolution logic, same queue-and-flush tracking model, and the same cross-SDK diagnostic reason codes. But it is **not a syntax port**. The Python SDK is deliberately Pythonic, and several shapes differ by design. This guide maps the concepts side by side, then calls out the differences so you do not fight the grain of the language.
 
 ## Concept map
 
 | JavaScript SDK | Python SDK | Notes |
 |----------------|------------|-------|
-| `Core` constructor | `Core(SDKConfig(...)).initialize()` | Python uses a dataclass config; `initialize()` is explicit |
-| `core.onReady()` | `core.is_ready` | Python init is synchronous; no async promise |
-| `core.createContext(visitorId, attributes)` | `core.create_context(visitor_id, visitor_attributes=attributes)` | snake_case; `visitor_attributes=` kwarg |
-| `context.runExperience(key, opts)` | `context.run_experience(key, attributes=...)` | Returns typed frozen dataclass, not plain dict |
-| `context.runExperiences(opts)` | `context.run_experiences()` | Returns `list[ExperienceResult]` |
-| `context.runFeature(key, opts)` | `context.run_feature(key)` | Returns `FeatureResult \| None` |
-| `context.runFeatures(opts)` | `context.run_features()` | Returns `list[FeatureResult]` |
-| `context.trackConversion(key, data)` | `context.track_conversion(key, revenue=..., conversion_data=...)` | Returns `ConversionResult`; unknown goal is NOT an exception |
-| `context.setDefaultSegments(segments)` | `context.set_segments(segments)` | Takes a dict of segment keys; kept separate from `set_attributes` |
-| `context.runCustomSegments(keys, attrs)` | `context.run_custom_segments(keys, rule_data=...)` | Returns `CustomSegmentsResult` |
-| `core.on(event, handler)` | `core.on(LifecycleEvent.X, handler)` | Typed enum instead of string; handler signature: `(payload, error=None)` |
-| `context.releaseQueues()` | `core.flush()` | Flush is on `Core`, not `Context`; synchronous |
-| `dataRefreshInterval: 300000` (default-on, ms) | `SDKConfig(refresh=RefreshConfig(interval_seconds=300.0))` (opt-in, seconds) | Unit and default differ — see "Background config refresh" below |
-| `'config.updated'` event | `LifecycleEvent.CONFIG_UPDATED` | JS fires after every successful fetch with non-empty data; Python fires only when the snapshot actually differs |
+| `new Core({ sdkKey, ... })` + `await core.onReady()` | `Core(SDKConfig(sdk_key=...)).initialize()` | Python init is synchronous; no async promise or `onReady`. |
+| `core.createContext(visitorId, attrs)` | `core.create_context(visitor_id, visitor_attributes=attrs)` | snake_case; named `visitor_attributes=` kwarg. |
+| `context.runExperience(key, opts)` | `context.run_experience(key, attributes=...)` | Returns typed frozen `ExperienceResult` or `None`. |
+| `context.runExperiences(opts)` | `context.run_experiences()` | Returns `list[ExperienceResult]`. |
+| `context.runFeature(key, opts)` | `context.run_feature(key)` | Returns typed `FeatureResult \| None`; variables cast to declared types. |
+| `context.runFeatures(opts)` | `context.run_features()` | Returns `list[FeatureResult]`. |
+| `context.trackConversion(key, data)` | `context.track_conversion(key, revenue=..., conversion_data=...)` | Returns `ConversionResult`; unknown goal is never an exception. |
+| `context.setDefaultSegments(segments)` | `context.set_segments(segments)` | Persists default segments, kept strictly separate from `set_attributes`. |
+| `context.runCustomSegments(keys, attrs)` | `context.run_custom_segments(keys, rule_data=...)` | Returns typed `CustomSegmentsResult`. |
+| `context.releaseQueues()` | `core.flush()` | Flush is on `Core`, not `Context`; synchronous, no return value. |
+| `core.on(event, handler)` | `core.on(LifecycleEvent.X, handler)` | Typed enum, not bare strings. Handler signature: `(payload, error=None)`. |
+| `dataRefreshInterval: 300000` (default-on, ms) | `SDKConfig(refresh=RefreshConfig(interval_seconds=300.0))` (opt-in, seconds) | Unit and default both differ — see below. |
+| `'config.updated'` string event | `LifecycleEvent.CONFIG_UPDATED` | Same wire string; Python fires only when the snapshot actually differs. |
 
 ## Initialization
 
@@ -44,19 +37,28 @@ await core.onReady();
 import os
 from convert_sdk import Core, SDKConfig
 
-core = Core(
-    SDKConfig(
-        sdk_key=os.environ["CONVERT_SDK_KEY"],
-        environment="production",
-    )
-).initialize()
-# core.is_ready is True immediately — init is synchronous
-assert core.is_ready
+core = Core(SDKConfig(sdk_key=os.environ["CONVERT_SDK_KEY"])).initialize()
+assert core.is_ready  # True immediately — init is synchronous and blocking
 ```
 
-Python's `Core.initialize()` is synchronous and blocking. There is no `on_ready()`
-coroutine because initialization does not use an async event loop. If the config
-fetch fails, `ConfigLoadError` is raised at `initialize()` time, not deferred.
+`Core.initialize()` is synchronous. If the config fetch fails, `ConfigLoadError` is raised at `initialize()` time, not deferred. There is no `on_ready()` coroutine.
+
+You can also use `Core` as a context manager, which calls `close()` on exit:
+
+```python
+with Core(SDKConfig(sdk_key=os.environ["CONVERT_SDK_KEY"])).initialize() as core:
+    # core.is_ready is True here
+    ...
+# transport resources released on exit
+```
+
+For offline initialization from a preloaded config dict (no network call):
+
+```python
+from convert_sdk import Core, SDKConfig
+
+core = Core(SDKConfig(data=my_config_dict)).initialize()
+```
 
 ## Context creation
 
@@ -78,21 +80,16 @@ context = core.create_context(
 )
 ```
 
-The Python `Context` object is reusable across multiple evaluations. Update
-stored attributes with `context.set_attributes(...)` and default segments with
-`context.set_segments(...)` (kept strictly separate).
+The Python `Context` is reusable across multiple evaluations. Update stored attributes with `context.set_attributes({...})` and default segments with `context.set_segments({...})` — these two states are kept strictly separate. For a one-off attribute overlay on a single call, pass `attributes=` directly to `run_experience(...)`.
 
 ## Running experiences
 
 **JavaScript:**
 
 ```javascript
-const result = context.runExperience('checkout-flow', {
-  locationAttributes: { path: '/checkout' },
-});
-
+const result = context.runExperience('checkout-flow');
 if (result) {
-  console.log(result.variationKey);
+  console.log(result.variationKey, result.variationId);
 }
 ```
 
@@ -100,23 +97,18 @@ if (result) {
 
 ```python
 result = context.run_experience("checkout-flow")
-
 if result is not None:
     print(result.variation_key, result.variation_id)
 ```
 
-The Python result is a frozen dataclass (`ExperienceResult`) rather than a plain
-dict. All fields are typed — see [Type Hints](TypeHints).
+The Python result is a frozen dataclass (`ExperienceResult`) with typed named fields — not a plain dict. There is no `bucket_value` public field on the result; use `context.diagnose_experience("checkout-flow")` to inspect bucketing details. See [Diagnostics](Diagnostics).
 
 ## Running features
 
 **JavaScript:**
 
 ```javascript
-const feature = context.runFeature('checkout-banner', {
-  locationAttributes: { path: '/checkout' },
-});
-
+const feature = context.runFeature('checkout-banner');
 if (feature) {
   console.log(feature.status, feature.variables);
 }
@@ -128,14 +120,12 @@ if (feature) {
 from convert_sdk import FeatureStatus
 
 feature = context.run_feature("checkout-banner")
-
 if feature is not None:
     print(feature.status.value)       # "enabled" or "disabled"
-    print(dict(feature.variables))    # type-cast variable dict
+    print(dict(feature.variables))    # type-cast per feature definition
 ```
 
-`FeatureStatus` is an enum. Compare against the enum members
-(`feature.status == FeatureStatus.ENABLED`) for type safety.
+`FeatureStatus` is a string enum. Compare against the enum member (`feature.status == FeatureStatus.ENABLED`) rather than the raw string for type safety.
 
 ## Tracking conversions
 
@@ -143,10 +133,7 @@ if feature is not None:
 
 ```javascript
 context.trackConversion('purchase', {
-  goalData: [
-    { key: 'revenue', value: 49.99 },
-    { key: 'products_count', value: 2 },
-  ],
+  goalData: [{ key: 'revenue', value: 49.99 }],
 });
 ```
 
@@ -160,17 +147,16 @@ result = context.track_conversion(
     revenue=49.99,
     conversion_data={"products_count": 2},
 )
-# result is always a typed ConversionResult — never raises for missing goal
+# result is always a typed ConversionResult — never raises for a missing goal
 if result.status is ConversionStatus.GOAL_NOT_FOUND:
-    print(result.reason)   # "goal_not_found"
+    print(result.reason)
 ```
 
-Key differences:
-- `revenue` is a named kwarg (not inside `conversion_data`)
-- `conversion_data` is a flat `Mapping[str, Any]`
-- An unknown goal returns `ConversionResult(status=GOAL_NOT_FOUND)` — it does
-  **not** raise an exception. Use `result.status` or `context.diagnose_goal(key)`
-  to handle missing goals.
+Key differences from JavaScript:
+- `revenue` is a named keyword argument, not embedded in a `goalData` list.
+- `conversion_data` is a flat `Mapping[str, Any]`.
+- An unknown goal returns `ConversionResult(status=GOAL_NOT_FOUND)` — it never raises.
+- Use `force_multiple=True` to allow intentional repeat conversions for the same visitor and goal (overrides built-in deduplication).
 
 ## Segments
 
@@ -185,16 +171,15 @@ const matched = context.runCustomSegments(['segment-key-1'], {});
 
 ```python
 context.set_segments({"loyalty_tier": "gold"})
-result = context.run_custom_segments(
+seg = context.run_custom_segments(
     ["segment-premium-eu", "segment-mobile"],
     rule_data={"device": "mobile"},
 )
-# result: CustomSegmentsResult
-# result.matched_segment_ids: tuple[str, ...] — only newly matched IDs
+# seg: CustomSegmentsResult
+# seg.matched is True when any segment key matched
 ```
 
-Note: `set_segments` and `set_attributes` are distinct methods for distinct
-state concerns — segments and attributes are kept strictly separate.
+`set_segments` and `set_attributes` are distinct methods for distinct state concerns. The stored default segments and stored visitor attributes are never merged.
 
 ## Lifecycle events
 
@@ -218,9 +203,16 @@ def on_conversion(payload: ConversionEventPayload, error=None) -> None:
 core.on(LifecycleEvent.CONVERSION, on_conversion)
 ```
 
-Python uses a typed `LifecycleEvent` enum (not bare strings). Each event type
-carries a **distinct** typed payload dataclass — there is no single generic
-payload type. Handlers always receive `(payload, error=None)`.
+Python uses a typed `LifecycleEvent` enum instead of bare strings. Each event type carries a **distinct** typed payload dataclass — there is no single generic payload type. Handlers always receive `(payload, error=None)`. Available events:
+
+| `LifecycleEvent` member | Wire value | When fired |
+|-------------------------|-----------|------------|
+| `READY` | `"ready"` | After `initialize()` succeeds |
+| `CONFIG_UPDATED` | `"config.updated"` | When auto-refresh swaps to a new snapshot |
+| `BUCKETING` | `"bucketing"` | On each bucketing decision |
+| `CONVERSION` | `"conversion"` | When a conversion is enqueued |
+| `API_QUEUE_RELEASED` | `"api.queue.released"` | On every queue release (success or failure) |
+| `DIAGNOSTIC` | `"diagnostic"` | When a `diagnose_*` call produces a result |
 
 ## Queue release
 
@@ -236,43 +228,35 @@ await context.releaseQueues();
 core.flush()   # synchronous; no return value
 ```
 
-Flush is on `Core`, not `Context`. Python's `flush()` is synchronous. There is
-no async variant in the default transport. See [Extending](Extending) for how
-to replace the transport.
+Flush is on `Core`, not `Context`. Python's `flush()` is synchronous. The queue also releases automatically when `SDKConfig.batch_size` (default `10`) events accumulate, when an opt-in `auto_flush_interval_ms` timer fires, or at process exit via `atexit`. See [Code Examples — Queue Control](CodeExamples#queue-control).
 
 ## Background config refresh
 
-The two SDKs handle background config refresh differently. **A direct port
-without reading this section will run on stale config indefinitely.**
+The two SDKs handle background config refresh differently. A direct port without reading this section will run on stale config in long-lived processes.
 
 | Concern | JavaScript | Python |
 |---------|------------|--------|
-| Default behaviour | Always on | Off (`SDKConfig.refresh = None`) |
-| Config field | `dataRefreshInterval` | `SDKConfig.refresh = RefreshConfig(...)` |
+| Default behaviour | Always on | Off (`SDKConfig.refresh=None`) |
+| Config field | `dataRefreshInterval` | `SDKConfig(refresh=RefreshConfig(...))` |
 | Units | milliseconds | seconds |
-| On transient error | Logs and stops rescheduling | Exponential backoff, keeps retrying |
-| On bad upstream payload | Logs the parse failure | Stops worker, logs terminal failure |
-| Update event | `'config.updated'` fires after every successful fetch | `CONFIG_UPDATED` fires only when the snapshot actually differs |
-| Observability | None on the public surface | `core.current_config` |
+| Failure handling | Logs and stops rescheduling | Exponential backoff, keeps retrying |
+| Update event | `'config.updated'` after every successful fetch | `CONFIG_UPDATED` only when snapshot actually differs |
 
 **JavaScript:**
 
 ```javascript
 const core = new Core({
   sdkKey: process.env.CONVERT_SDK_KEY,
-  dataRefreshInterval: 300000, // 5 minutes, in milliseconds
+  dataRefreshInterval: 300000,  // 5 minutes, milliseconds
 });
-
-core.on('config.updated', () => {
-  myCache.invalidate();
-});
+core.on('config.updated', () => myCache.invalidate());
 ```
 
 **Python:**
 
 ```python
 import os
-from convert_sdk import Core, SDKConfig, LifecycleEvent, RefreshConfig
+from convert_sdk import Core, LifecycleEvent, RefreshConfig, SDKConfig
 
 core = Core(
     SDKConfig(
@@ -284,47 +268,39 @@ core = Core(
 core.on(LifecycleEvent.CONFIG_UPDATED, lambda payload, error=None: my_cache.invalidate())
 ```
 
-The Python SDK also exposes a richer policy surface (`jitter_seconds`,
-`backoff_factor`, `backoff_max_seconds`) that the JavaScript SDK does not. See
-[Initialization § automatic config refresh](Initialization#automatic-config-refresh-opt-in).
+`RefreshConfig` fields: `interval_seconds` (default `300.0`), `jitter_seconds` (default `30.0`), `backoff_factor` (default `2.0`), `backoff_max_seconds` (default `600.0`). The Python SDK exposes this richer backoff policy that the JavaScript SDK does not have. See [Initialization § automatic config refresh](Initialization#automatic-config-refresh-opt-in).
 
 ## Deliberate Pythonic differences
 
-| Area | JavaScript | Python | Why |
-|------|------------|--------|-----|
-| Naming | `camelCase` | `snake_case` | PEP 8 convention |
-| Results | plain `object` | frozen `dataclass` | Immutability, type safety |
-| Async | `Promise` / `await` | synchronous (blocking) | Python SDK is sync-first |
-| Config object | `{sdkKey, environment, ...}` | `SDKConfig(sdk_key=..., environment=...)` | Typed frozen dataclass |
-| Errors | thrown `Error` objects | typed exceptions with `.code` and `.context` | Structured error handling |
-| Goal miss | throws exception | `ConversionResult(status=GOAL_NOT_FOUND)` | Normal misses are results, not exceptions |
-| Event payloads | single generic payload | distinct frozen dataclass per event | Type safety |
-| Diagnostics | console-level debug | `logging` integration | Python stdlib conventions |
-| Extension | subclassing / plugins | Protocol implementations | Structural typing |
+| Concern | JavaScript | Python | Why |
+|---------|------------|--------|-----|
+| Naming convention | `camelCase` | `snake_case` | PEP 8 |
+| Results | Plain `object` | Frozen `dataclass` with named fields | Immutability and type safety |
+| Async | `Promise` / `await` | Synchronous (blocking) | SDK is sync-first; see [Async and Framework Integrations](AsyncAndFrameworks) |
+| Config object | `{ sdkKey, environment, ... }` | `SDKConfig(sdk_key=..., environment=...)` | Typed frozen dataclass, no Pydantic |
+| Normal miss | Method may return `null` | Returns `None` | Same semantic, Pythonic spelling |
+| Goal miss | May throw | `ConversionResult(status=GOAL_NOT_FOUND)` | Misses are typed results, not exceptions |
+| Event payloads | Single generic payload | Distinct frozen dataclass per event type | Type safety |
+| Extension | Subclassing / callbacks | `typing.Protocol` implementations | Structural typing; no base class needed |
+| Diagnostics | Console debug mode | `context.diagnose_*()` + stdlib `logging` | Python stdlib conventions |
 
 ## Behavioral equivalence
 
-The bucketing algorithm is identical between the two SDKs. For the same
-`(visitor_id, experience_id)` pair, both SDKs compute the same bucket value and
-select the same variation. This is verified by the parity test suite at
-`tests/parity/` in the python-sdk repository.
+The bucketing algorithm is **byte-identical** between the two SDKs. For the same `(visitor_id, experience_id)` pair, both compute the same MurmurHash3-32 bucket value (seed `9999`, UTF-16 code-unit processing) and select the same variation. This equivalence is verified by the parity test suite at `tests/parity/` in the Python SDK repository — those fixtures are the release-blocking cross-SDK contract.
 
-The hash input format is `f"{experience_id}{visitor_id}"` (experience id
-concatenated before visitor id) with MurmurHash3 32-bit seed `9999`. If you
-compute the bucket value manually in JavaScript and compare it to the Python
-SDK's result, the values will match.
+The cross-SDK `DiagnosticReason` vocabulary is also shared, so a Python diagnostic reason correlates directly with a JavaScript one. See [Diagnostics](Diagnostics).
 
 ## Future async / framework support
 
-The MVP is sync-first. An async public API (`AsyncCore` / `AsyncContext`)
-and framework-specific helpers (`convert-sdk-django`,
-`convert-sdk-fastapi`, `convert-sdk-flask`) are planned for Phase 3 and
-will share the same evaluation core, parity contracts, and adapter
-Protocols as the sync surface. See
-[Async and Framework Integrations](AsyncAndFrameworks) for the design intent.
+The Python SDK is **sync-first** today. An async public API (`AsyncCore` / `AsyncContext`) and framework-specific helpers (`convert-sdk-django`, `convert-sdk-fastapi`, `convert-sdk-flask`) are **planned for Phase 3** and not yet implemented. The async surface, when it ships, will share the same evaluation core and the same Story 3.5 parity vectors as the sync API — the answers are the same, only the calling convention changes.
+
+Until then, async Python code can call the sync SDK from a coroutine via `asyncio.to_thread()`. See [Async and Framework Integrations](AsyncAndFrameworks) for the design intent and [Roadmap](Roadmap) for the delivery timeline.
 
 ## What to read next
 
-- [Code Examples](CodeExamples) — full `run_experience()` / `run_feature()` reference
-- [Diagnostics](Diagnostics) — `diagnose_experience()` replaces JS SDK debug mode
-- [Extending](Extending) — replacing transport/storage adapters
+- [Initialization](Initialization) — `sdk_key` vs `data`, context manager lifecycle
+- [Code Examples](CodeExamples) — full `run_experience()` / `run_feature()` / tracking reference
+- [Type Hints](TypeHints) — the full typed result surface
+- [Diagnostics](Diagnostics) — `diagnose_experience()` and the shared diagnostic vocabulary
+- [Async and Framework Integrations](AsyncAndFrameworks) — Phase 3 design intent
+- [Roadmap](Roadmap) — what is shipped and what is planned

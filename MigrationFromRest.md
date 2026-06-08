@@ -1,22 +1,22 @@
 # Migrating from Raw REST
 
-This guide is for teams currently calling the Convert config and tracking
-endpoints directly (plain HTTP with `requests`, `httpx`, `curl`, etc.) and
-wanting to migrate to the SDK.
+If you integrate with Convert today by calling the HTTP endpoints directly — fetching the config payload and POSTing tracking events — the Python SDK gives you the same outcomes behind a typed, higher-level surface, plus operational behaviors you would otherwise hand-roll. This guide maps your existing raw REST flows onto the SDK and shows what you stop having to maintain.
 
-## What changes
+## What the SDK replaces at a glance
 
-| Concern | Raw REST | SDK |
-|---------|----------|-----|
-| Config fetch | HTTP GET on startup (or per-request) | Done once in `Core(SDKConfig(...)).initialize()` |
-| Bucketing | Implemented manually or not at all | Deterministic in-process, no request-time network call |
-| Audience rules | Evaluated on the Convert platform | Evaluated locally from config snapshot |
-| Conversion POST | Manual JSON construction and POST | `context.track_conversion()` + `core.flush()` |
-| Batching | Manual or absent | Automatic batching with configurable `batch_size` on `SDKConfig` |
-| Deduplication | Manual per-visitor tracking | Built-in `(visitor_id, goal_id)` dedup via `DataStore` |
-| Retries | Manual | Re-call `core.flush()` after a transport failure |
+| Concern | Raw REST today | SDK equivalent |
+|---------|----------------|----------------|
+| Config fetch | `GET /config/{sdk_key}` on startup or per-request | `Core(SDKConfig(sdk_key=...)).initialize()` — fetches and snapshots config once |
+| Bucketing | Hand-rolled MurmurHash3 + allocation walk | `context.run_experience(key)` — deterministic, in-process, no network |
+| Audience rule evaluation | Deferred to the platform or skipped | Local evaluation against the config snapshot per call |
+| Conversion POST | Manual JSON construction + one `POST` per event | `context.track_conversion(goal_key, ...)` then `core.flush()` |
+| Batching | Manual or absent | Automatic — configurable `SDKConfig.batch_size` (default `10`) |
+| Deduplication | Manual per-visitor state | Built-in `(visitor_id, goal_id)` dedup via `DataStore` |
+| Retry logic | Manual | Re-call `core.flush()` after a `TrackingDeliveryError` |
 
-## Side-by-side: config fetch
+The SDK fetches config exactly once like your existing REST call does, then holds an **immutable config snapshot** and evaluates locally on every request — there is no per-evaluation network call.
+
+## Config retrieval: before and after
 
 **Raw REST:**
 
@@ -31,6 +31,7 @@ response = httpx.get(
 )
 response.raise_for_status()
 project_config = response.json()
+# ...now you parse project_config and implement bucketing yourself
 ```
 
 **SDK equivalent:**
@@ -39,38 +40,41 @@ project_config = response.json()
 import os
 from convert_sdk import Core, SDKConfig
 
-core = Core(
-    SDKConfig(
-        sdk_key=os.environ["CONVERT_SDK_KEY"],
-        environment="production",
-    )
-).initialize()
-# core.current_config holds the parsed snapshot; no manual JSON parsing needed
+core = Core(SDKConfig(sdk_key=os.environ["CONVERT_SDK_KEY"])).initialize()
+# core.current_config holds the parsed snapshot; no manual JSON parsing
 ```
 
-## Side-by-side: bucketing
-
-**Raw REST (manual bucketing):**
+If you already hold a config payload (e.g. you fetch and cache it yourself), pass it as `data=` and skip the network entirely:
 
 ```python
-import mmh3
+from convert_sdk import Core, SDKConfig
 
-def bucket_visitor(experience_id, visitor_id, seed=9999):
+# existing_config is the dict you already parsed from your cache
+core = Core(SDKConfig(data=existing_config)).initialize()
+```
+
+See [Initialization](Initialization) for the full `SDKConfig` reference.
+
+## Bucketing: before and after
+
+Raw REST integrations either skip bucketing (relying on server-side assignment) or reimplement the MurmurHash3 bucketing locally. The algorithm must match the SDK's exactly or you get different assignments.
+
+**Raw REST (manual bucketing — error-prone):**
+
+```python
+import mmh3  # third-party, not a Convert SDK dependency
+
+def bucket_visitor(experience_id: str, visitor_id: str, seed: int = 9999) -> int:
     hash_input = f"{experience_id}{visitor_id}"
-    hash_value = mmh3.hash(hash_input, seed) & 0xFFFFFFFF
-    return int((hash_value / 4294967296) * 10000)
+    hash_value = mmh3.hash(hash_input, seed) & 0xFFFF_FFFF
+    return int((hash_value / 4_294_967_296) * 10_000)
 
-def select_variation(variations, bucket_value):
-    # NOTE: traffic_allocation is a percentage (0-100); bucket_value is in
-    # 0-9999. Multiply the allocation by 100 before comparing — the SDK does
-    # the same in evaluation/bucketing.py.
+def select_variation(variations: list, bucket_value: int):
     accumulated = 0.0
-    for variation in variations:
-        if variation.get("status") not in (None, "", "active", "running"):
-            continue
-        accumulated += float(variation["traffic_allocation"]) * 100
+    for v in variations:
+        accumulated += float(v["traffic_allocation"]) * 100
         if bucket_value < accumulated:
-            return variation["id"]
+            return v["id"]
     return None
 
 experience = next(
@@ -89,26 +93,27 @@ core = Core(SDKConfig(data=project_config)).initialize()
 context = core.create_context("visitor-abc123", visitor_attributes={"tier": "premium"})
 
 result = context.run_experience("checkout-flow")
-
 if result is not None:
     variation_id = result.variation_id
-    # The SDK's internal bucket value is the same as the manual algorithm above
+    variation_key = result.variation_key
 ```
 
-Note: `ExperienceResult` does not currently expose `bucket_value` as a public
-field — use `diagnose_experience(key)` to inspect bucketing details:
+The SDK ships a pure-Python MurmurHash3-32 implementation that processes input over UTF-16 code units with seed `9999` — byte-identical to the JavaScript SDK and the PHP SDK. No third-party hashing library is required or used.
+
+To inspect the internal bucket value (e.g. for debugging or audit), use the `diagnose_experience` surface rather than the public result:
 
 ```python
 diag = context.diagnose_experience("checkout-flow")
 print(diag.details)  # includes bucket_value when bucketing was attempted
 ```
 
-## Side-by-side: tracking POST
+## Conversion tracking: before and after
 
-**Raw REST:**
+**Raw REST — one HTTP POST per conversion:**
 
 ```python
-import httpx, os
+import httpx
+import os
 
 payload = {
     "source": "python-sdk",
@@ -131,7 +136,6 @@ payload = {
         }
     ],
 }
-
 sdk_key = os.environ["CONVERT_SDK_KEY"]
 httpx.post(
     f"https://metrics.convertexperiments.com/v1/track/{sdk_key}",
@@ -140,93 +144,99 @@ httpx.post(
 )
 ```
 
-**SDK equivalent:**
+**SDK equivalent — enqueue and flush:**
 
 ```python
 from convert_sdk import ConversionStatus
 
 result = context.track_conversion("purchase_completed", revenue=49.99)
-if result.status is ConversionStatus.QUEUED:
-    # events are queued; deliver them:
-    core.flush()
+# result.status is ConversionStatus.QUEUED — nothing sent yet
+# result.tracked is True
+
+core.flush()   # single delivery point: sends all queued events as one batched POST
 ```
 
-The SDK builds the payload automatically from the config snapshot. The
-`bucketingData` field is populated from the visitor's active bucketing
-assignments at the moment of `track_conversion()`.
+`track_conversion` never performs network I/O — it appends to an in-process queue. The actual HTTP POST happens when the queue releases: via `core.flush()`, when `batch_size` events accumulate, when the optional `auto_flush_interval_ms` timer fires, or at process exit via `atexit`.
+
+The SDK constructs the full wire payload automatically from the config snapshot and the visitor's active bucketing assignments. You no longer need to manually assemble `bucketingData`, `accountId`, `projectId`, or the conversion event envelope.
 
 ## Operational improvements over raw REST
 
-### Automatic bucketing with audience evaluation
-
-Raw REST integrations typically send all visitors to Convert for server-side
-bucketing or skip audience rules entirely. The SDK evaluates audience rules
-locally using the config snapshot, meaning:
-
-- No extra network round-trip per request for bucketing decisions
-- Audience rules are evaluated immediately, not deferred to the platform
-
 ### Batching
 
-The SDK accumulates events and sends them in configurable batches (default: 10
-events per POST). Raw REST integrations typically POST one event per HTTP request.
-Configure via `SDKConfig(batch_size=25)`.
+The SDK accumulates events and delivers them in configurable batches (default: 10 events per POST). Raw REST integrations typically send one HTTP request per conversion. Adjust via `SDKConfig(batch_size=25)`.
 
 ### Deduplication
 
-The SDK prevents double-counting the same goal for the same visitor within a
-process lifetime. Raw REST integrations must implement deduplication manually.
-Unknown goals return a typed `ConversionResult` with `status == GOAL_NOT_FOUND`
-rather than raising an exception.
+The SDK prevents double-counting the same goal for the same visitor within a process lifetime. With raw REST you must track this state yourself. An already-seen `(visitor_id, goal_id)` pair returns `ConversionResult(tracked=False, reason="deduplicated")` rather than silently double-posting. Use `force_multiple=True` to allow intentional repeat conversions.
+
+An unknown goal returns a typed `ConversionResult(status=GOAL_NOT_FOUND)` — it never raises an exception.
+
+### Local audience rule evaluation
+
+Raw REST integrations typically either skip audience evaluation (sending all visitors to Convert for platform-side assignment) or re-evaluate rules in custom code that may drift from the platform. The SDK evaluates audience rules locally against the config snapshot on every `run_experience()` or `run_feature()` call — the same rule engine used by the JavaScript SDK, verified by shared parity fixtures.
+
+### Lifecycle observability
+
+Subscribe to `LifecycleEvent.API_QUEUE_RELEASED` to observe delivery:
+
+```python
+from convert_sdk import LifecycleEvent
+from convert_sdk.events import QueueReleasedPayload
+
+def on_released(payload: QueueReleasedPayload, error=None) -> None:
+    if error is not None:
+        print(f"Delivery failed: {error}")
+    else:
+        print(f"Delivered {payload.batch_size} events")
+
+core.on(LifecycleEvent.API_QUEUE_RELEASED, on_released)
+```
+
+The payload carries `batch_size`, `visitor_count`, `event_count`, and on failure `status_code` and `retry_attempts` — all without exposing credentials or raw visitor attributes.
 
 ### Privacy-safe diagnostics
 
-The SDK redacts visitor ids and SDK keys from all diagnostic logs. Raw REST
-integrations typically log raw credentials and ids.
+The SDK redacts visitor IDs (hashed) and SDK keys from all diagnostic logs by construction. Raw REST integrations typically log raw credentials and identifiers. See [Diagnostics](Diagnostics).
 
-## Configuration you can reuse
+## Using your existing config fetch
 
-If you already fetch the project config and parse it, you can pass it directly
-to the SDK without changing your fetching logic:
+If you already have a working config-fetching layer that you want to keep, pass the parsed payload as `data=` and let the SDK handle all evaluation and tracking. There is no requirement to use the SDK's built-in config transport:
 
 ```python
 from convert_sdk import Core, SDKConfig
 
-# your existing config fetch result
-project_config = existing_fetch_function()
+# your_config_cache is whatever you already use to get the project config
+config = your_config_cache.get()
+core = Core(SDKConfig(data=config)).initialize()
 
-core = Core(SDKConfig(data=project_config, environment="production")).initialize()
+context = core.create_context("visitor-abc123")
+result = context.run_experience("my-experiment")
 ```
 
-See [Initialization](Initialization) for the full `SDKConfig` reference.
+For long-lived processes that need periodic config refresh, the SDK's built-in opt-in auto-refresh replaces your manual polling loop:
+
+```python
+from convert_sdk import Core, RefreshConfig, SDKConfig
+
+core = Core(
+    SDKConfig(
+        sdk_key="your-sdk-key",
+        refresh=RefreshConfig(interval_seconds=300.0),  # 5-minute refresh
+    )
+).initialize()
+```
+
+See [Initialization § automatic config refresh](Initialization#automatic-config-refresh-opt-in).
 
 ## Future async / framework support
 
-The MVP is sync-first. An async public API (`AsyncCore` / `AsyncContext`)
-and framework-specific helpers (`convert-sdk-django`,
-`convert-sdk-fastapi`, `convert-sdk-flask`) are planned for Phase 3.
-If you are migrating from REST today and your service is already async
-(`asyncio` / `httpx.AsyncClient`), you can call the sync SDK from
-async code via `asyncio.to_thread()` until the async surface ships;
-see [Async and Framework Integrations](AsyncAndFrameworks) for the design intent.
-
-> **`asyncio.to_thread()` runs on the default event-loop thread
-> executor**, which on CPython is `ThreadPoolExecutor` capped at
-> `min(32, os.cpu_count() + 4)` workers by default. Under a FastAPI
-> service receiving hundreds of concurrent requests, that cap can
-> serialise SDK calls and produce bimodal latency. If you adopt the
-> `to_thread()` bridge, raise the executor size at startup:
-> ```python
-> import asyncio
-> from concurrent.futures import ThreadPoolExecutor
->
-> loop = asyncio.get_event_loop()
-> loop.set_default_executor(ThreadPoolExecutor(max_workers=128))
-> ```
-> or move SDK calls to a dedicated executor sized for your concurrency.
+The Python SDK is **sync-first** today. If your service is already async (FastAPI, `asyncio` workers), you can call the sync SDK from a coroutine via `asyncio.to_thread()` — evaluation is non-blocking compute, and config refresh runs on its own daemon thread. A **native** async surface and framework-specific helpers are **planned for Phase 3** and not yet implemented. See [Async and Framework Integrations](AsyncAndFrameworks) for the design intent and [Roadmap](Roadmap) for the delivery timeline.
 
 ## What to read next
 
-- [Initialization](Initialization) — SDK key and direct config options
-- [Code Examples](CodeExamples) — how the SDK replaces manual bucketing and POST construction
-- [Diagnostics](Diagnostics) — log structure, error codes, `diagnose_*` helpers
+- [Initialization](Initialization) — `sdk_key` vs `data` modes, the full `SDKConfig` reference
+- [Code Examples](CodeExamples) — `run_experience()` / `run_feature()` / tracking side by side
+- [Diagnostics](Diagnostics) — `diagnose_*` helpers in place of manual log spelunking
+- [Async and Framework Integrations](AsyncAndFrameworks) — bridging async code today; Phase 3 plan
+- [Roadmap](Roadmap) — what is shipped and what is planned

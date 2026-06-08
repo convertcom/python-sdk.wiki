@@ -1,30 +1,228 @@
 # Diagnostics & Support
 
-The SDK exposes three complementary debugging mechanisms: structured diagnostic
-logging, typed errors with `.code` and `.context` attributes, and `*Diagnostic`
-result objects that describe evaluation decisions without raising. This page
-covers all three and walks through what to gather when filing a support ticket.
+When an evaluation or tracking call returns `None` (or a typed miss result) you
+often want to know **why** without guesswork or `try`/`except`. The SDK exposes
+three complementary mechanisms:
 
-## Diagnostic logging
+1. **`diagnose_*` methods** — typed diagnostic objects describing the exact
+   outcome of any evaluation or lookup, with a closed machine-readable reason code.
+2. **`ConversionResult.status`** — goal misses surface as a typed enum value,
+   never as an exception.
+3. **Redaction-safe stdlib logging** — every diagnostic is mirrored to the
+   `convert_sdk` logger with the same closed reason code, safe to emit at any
+   level without leaking PII or credentials.
 
-All internal SDK activity emits structured `DEBUG`-level log records through the
-Python `logging` module on the logger named `convert_sdk`.
+> The diagnostic surface is **additive**: it explains no-result outcomes without
+> changing the behavior of `run_experience`, `run_feature`, or `track_conversion`.
+> Those methods keep their existing return shapes unchanged.
 
-Enable diagnostic output by setting that logger to `DEBUG`:
+---
+
+## The `diagnose_*` methods
+
+`Context` exposes a paired `diagnose_*` method for every evaluation surface:
+
+| Method | Returns | What it resolves against |
+|--------|---------|--------------------------|
+| `context.diagnose_experience(key)` | `ExperienceDiagnostic` | experiences in the loaded config |
+| `context.diagnose_feature(key)` | `FeatureDiagnostic` | features in the loaded config |
+| `context.diagnose_goal(goal_key)` | `GoalDiagnostic` | goals in the loaded config |
+| `context.diagnose_entity(entity_type, key)` | `EntityDiagnostic` | any config entity by type + key |
+
+Every diagnostic is a **frozen dataclass** with four members:
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `reason` | `DiagnosticReason` | Closed enum value — the machine-readable outcome code |
+| `message` | `str` | Short human-readable explanation |
+| `details` | `Mapping[str, Any]` | Read-only, redaction-safe operational fields |
+| `resolved` | `bool` (property) | `True` when `reason is DiagnosticReason.RESOLVED` |
+
+```python
+from convert_sdk import (
+    Core, SDKConfig,
+    DiagnosticReason,
+    ExperienceDiagnostic,
+)
+
+core = Core(SDKConfig(data=my_config)).initialize()
+context = core.create_context("visitor-001", visitor_attributes={"country": "US"})
+
+# A bucketed visitor returns RESOLVED:
+diag = context.diagnose_experience("checkout-experiment")
+assert isinstance(diag, ExperienceDiagnostic)
+assert diag.resolved is True
+assert diag.reason is DiagnosticReason.RESOLVED
+print(diag.reason.value)   # "resolved"
+
+# A key typo is immediately distinguishable:
+miss = context.diagnose_experience("chekout-typo")
+assert miss.resolved is False
+assert miss.reason is DiagnosticReason.EXPERIENCE_NOT_FOUND
+print(miss.message)        # human-readable explanation
+print(dict(miss.details))  # operational fields (keys, hashed visitor ref)
+
+core.close()
+```
+
+---
+
+## The closed `DiagnosticReason` vocabulary
+
+`DiagnosticReason` is a closed `str` enum — exactly **eight** members. The set
+is frozen and shared across all Convert SDKs so a Python reason code correlates
+directly with a JavaScript or PHP diagnosis:
+
+| `DiagnosticReason` | Wire value | When it appears |
+|--------------------|------------|-----------------|
+| `RESOLVED` | `"resolved"` | The request resolved to a concrete outcome |
+| `AUDIENCE_MISMATCH` | `"audience_mismatch"` | Visitor did not satisfy the experience's audience or location rules |
+| `EXPERIENCE_NOT_FOUND` | `"experience_not_found"` | No experience matched the requested key |
+| `FEATURE_NOT_IN_SELECTED_VARIATIONS` | `"feature_not_in_selected_variations"` | Feature is declared but the visitor's bucketed variation carries no change for it |
+| `FEATURE_NOT_FOUND` | `"feature_not_found"` | No feature matched the requested key |
+| `GOAL_NOT_FOUND` | `"goal_not_found"` | No goal matched the requested key |
+| `ENTITY_NOT_FOUND` | `"entity_not_found"` | Config-entity lookup found no match (unknown key/id or unsupported `entity_type`) |
+| `PROJECT_MAPPING_REQUIRED` | `"project_mapping_required"` | Loaded config lacks the project mapping required to resolve the request |
+
+Because `DiagnosticReason` subclasses `str` you can compare against either the
+enum member or its wire value:
+
+```python
+from convert_sdk import DiagnosticReason
+
+diag = context.diagnose_experience("checkout-experiment")
+# Both forms work:
+assert diag.reason is DiagnosticReason.RESOLVED
+assert diag.reason == "resolved"
+```
+
+Routing support tickets by `reason` value is deterministic — `EXPERIENCE_NOT_FOUND`
+is a config/key problem, `AUDIENCE_MISMATCH` is a targeting question, `RESOLVED`
+means the SDK bucketed and the issue lies elsewhere in the integration.
+
+---
+
+## Goals: no `GoalNotFoundError`
+
+There is **no** `GoalNotFoundError` exception. A goal key absent from the loaded
+config is a **typed, non-exception outcome** — `track_conversion` always returns
+a `ConversionResult` and sets `status` to `ConversionStatus.GOAL_NOT_FOUND`:
+
+```python
+from convert_sdk import ConversionStatus
+
+result = context.track_conversion("unknown-goal")
+assert result.status is ConversionStatus.GOAL_NOT_FOUND
+assert result.tracked is False
+assert result.reason == "goal_not_found"
+assert result.goal_id is None      # no goal was resolved
+```
+
+To confirm whether a goal key exists in the loaded config, use the diagnostic
+surface or the entity lookup directly:
+
+```python
+from convert_sdk import DiagnosticReason
+
+# Option A — diagnostic surface:
+diag = context.diagnose_goal("purchase_completed")
+if diag.reason is DiagnosticReason.GOAL_NOT_FOUND:
+    print("goal key is not in the loaded config")
+
+# Option B — entity lookup (returns None on a miss, never raises):
+goal = context.get_config_entity("goals", "purchase_completed")
+if goal is None:
+    print("goal key is not in the loaded config")
+```
+
+---
+
+## Diagnostics on features and entities
+
+The same pattern applies to features and config entities:
+
+```python
+from convert_sdk import DiagnosticReason
+
+feat_diag = context.diagnose_feature("checkout-banner")
+if feat_diag.reason is DiagnosticReason.FEATURE_NOT_FOUND:
+    print("feature key absent from config")
+elif feat_diag.reason is DiagnosticReason.FEATURE_NOT_IN_SELECTED_VARIATIONS:
+    print("visitor bucketed but variation carries no change for this feature")
+elif feat_diag.resolved:
+    print("feature is enabled for this visitor")
+
+# Entity lookup — diagnose any config entity by type + key:
+ent_diag = context.diagnose_entity("experiences", "checkout-experiment")
+if ent_diag.reason is DiagnosticReason.ENTITY_NOT_FOUND:
+    print("no experience with that key")
+```
+
+---
+
+## The `details` mapping and `bucket_value`
+
+The `details` mapping on a diagnostic carries operational fields that are safe
+to log and safe to include in a support report. Sensitive values are replaced
+before `details` is populated:
+
+- **`visitor_ref`** — a stable SHA-256 hex prefix of the raw visitor id
+  (never the raw id itself).
+- **`bucket_value`** — when bucketing was attempted, the integer bucket value
+  used for variation selection. The same `(visitor_id, experience_id)` pair
+  always produces the same bucket value across all Convert SDKs.
+
+```python
+diag = context.diagnose_experience("checkout-experiment")
+
+# bucket_value is in details (only present when bucketing was attempted):
+if "bucket_value" in diag.details:
+    print("bucket_value:", diag.details["bucket_value"])
+
+# visitor_ref is a hashed reference — never the raw visitor id:
+print("visitor_ref:", diag.details.get("visitor_ref"))
+```
+
+`bucket_value` is **not** a field on `ExperienceResult` — it is only available
+through the diagnostic surface.
+
+To re-derive a bucket value independently for cross-SDK comparison:
+
+```python
+from convert_sdk.evaluation.bucketing import get_bucket_value_for_visitor
+
+bucket = get_bucket_value_for_visitor(
+    visitor_id="visitor-abc123",
+    experience_id="exp-10045",
+)
+print("bucket_value:", bucket)   # compare to JavaScript SDK output
+```
+
+The pure-Python MurmurHash3-32 implementation uses seed `9999` and processes
+input over UTF-16 code units to maintain byte-exact parity with the JavaScript
+and PHP SDKs.
+
+---
+
+## The redaction-safe logging seam
+
+Every `diagnose_*` call emits a `DEBUG`-level log record through the SDK's
+`convert_sdk` logger (or the caller-supplied `SDKConfig.logger`). The logged
+fields are limited to the allowlisted set defined in `convert_sdk.logging`:
+`reason`, `environment`, `bucket_value`, `variation_key`, and a hashed
+`visitor_ref`. The raw visitor id is never logged; `details` contains only
+allowlist-safe values.
+
+Enable diagnostic output in your application:
 
 ```python
 import logging
 
+# Option A — quick development setup:
+logging.basicConfig(level=logging.DEBUG)
 logging.getLogger("convert_sdk").setLevel(logging.DEBUG)
-logging.basicConfig(
-    level=logging.DEBUG,
-    format="%(name)s %(levelname)s %(message)s",
-)
-```
 
-Or in Django `settings.py`:
-
-```python
+# Option B — structured logging in a framework (e.g. Django):
 LOGGING = {
     "version": 1,
     "handlers": {"console": {"class": "logging.StreamHandler"}},
@@ -38,199 +236,96 @@ LOGGING = {
 }
 ```
 
-The SDK emits through the logger supplied in `SDKConfig.logger` (defaults to
-`logging.getLogger("convert_sdk")`). It never calls `logging.basicConfig()`,
-adds handlers, or sets levels — that is the application's responsibility.
-
-### Privacy redaction
-
-Diagnostic logs never emit raw visitor ids, SDK keys, secrets, cookies, or raw
-attribute mappings. Sensitive values are replaced with `"<redacted>"`. Visitor
-ids are replaced with a hashed 16-character `visitor_ref` prefix.
-
-## Typed errors
-
-All SDK errors derive from `ConvertSDKError` and carry structured metadata:
+Pass your own logger via `SDKConfig.logger` to route SDK output through your
+application's logging infrastructure:
 
 ```python
-class ConvertSDKError(Exception):
-    code: str | None         # machine-readable error code
-    context: Mapping[str, Any]  # structured metadata (immutable)
+import logging
+from convert_sdk import Core, SDKConfig
+
+my_logger = logging.getLogger("myapp.convert")
+core = Core(SDKConfig(data=my_config, logger=my_logger)).initialize()
 ```
 
-### Error hierarchy
+The SDK only **emits** through the logger — it never adds handlers, sets
+levels, or calls `logging.basicConfig()`. Level and handler configuration is
+the application's responsibility.
 
-```
-ConvertSDKError                            (base)
-├── ConfigError
-│   ├── InvalidConfigError                 (code: "config.invalid")
-│   └── ConfigLoadError                    (code: "config_load_failed")
-├── TransportError                         (code varies)
-└── TrackingDeliveryError                  (code: "tracking_delivery_failed")
+**Privacy guarantees** — no log record at any level will contain:
+- Raw visitor ids (replaced with a hashed `visitor_ref` prefix)
+- SDK keys or auth secrets (omitted entirely, or masked to `first4****last4`)
+- Full endpoint URLs with query strings (reduced to host + path)
+- Raw visitor attribute mappings
 
-# Not top-level exports — import from convert_sdk.errors:
-TrackingError                              (programmer-misuse base)
-└── ConversionDataError                    (invalid conversion_data value)
-```
+---
 
-Example structured error handling:
+## Support triage workflow
+
+### "Why didn't this visitor see the experiment?"
+
+Reproduce the visitor context and ask the diagnostic surface for the closed
+reason:
 
 ```python
-from convert_sdk import ConfigLoadError
+from convert_sdk import Core, SDKConfig, DiagnosticReason
 
-try:
-    core = Core(SDKConfig(sdk_key=os.environ["CONVERT_SDK_KEY"])).initialize()
-except ConfigLoadError as exc:
-    print(exc.code)               # "config_load_failed"
-    print(dict(exc.context))      # {"endpoint": "...", "status_code": ...}
+core = Core(SDKConfig(data=my_config)).initialize()
+
+def triage_experience(visitor_id, attributes, experience_key):
+    context = core.create_context(visitor_id, visitor_attributes=attributes)
+    diag = context.diagnose_experience(experience_key)
+    return diag.reason
+
+reason = triage_experience("v-1001", {"country": "US"}, "checkout-experiment")
+# Route the ticket:
+# RESOLVED               -> SDK bucketed; check integration (did caller read result?)
+# EXPERIENCE_NOT_FOUND   -> key typo or wrong environment
+# AUDIENCE_MISMATCH      -> check audience targeting rules
+# PROJECT_MAPPING_REQUIRED -> config loaded but project mapping missing
+
+core.close()
 ```
 
-## Goal handling — no GoalNotFoundError
+### "Why wasn't this conversion recorded?"
 
-Unknown goals are **not** exceptions. `track_conversion` always returns a typed
-`ConversionResult`; a missing goal is reflected as
-`ConversionStatus.GOAL_NOT_FOUND`:
-
-```python
-from convert_sdk import ConversionStatus
-
-result = context.track_conversion("unknown-goal")
-if result.status is ConversionStatus.GOAL_NOT_FOUND:
-    print(result.reason)     # "goal_not_found"
-    print(result.tracked)    # False
-```
-
-To inspect why a goal is missing, use the diagnostic surface:
+A "conversion not recorded" report is often a goal-key mismatch. Confirm goal
+existence before chasing tracking infrastructure:
 
 ```python
 from convert_sdk import DiagnosticReason
 
-diag = context.diagnose_goal("unknown-goal")
-print(diag.reason)   # DiagnosticReason.GOAL_NOT_FOUND
-print(diag.message)  # human-readable explanation
+context = core.create_context("v-1001")
+
+diag = context.diagnose_goal("purchase_completed")
+if diag.reason is DiagnosticReason.RESOLVED:
+    # Goal exists; verify it was actually called and flushed:
+    result = context.track_conversion("purchase_completed")
+    print("tracked:", result.tracked)
+    core.flush()
+elif diag.reason is DiagnosticReason.GOAL_NOT_FOUND:
+    print("goal key absent from loaded config — check key spelling and environment")
 ```
 
-## Diagnostic result objects
-
-Instead of calling `run_experience()` (which returns `ExperienceResult | None`),
-call `diagnose_experience()` to get the full decision record without raising:
+To observe queue release and catch delivery failures live, subscribe to
+`LifecycleEvent.API_QUEUE_RELEASED`:
 
 ```python
-from convert_sdk import DiagnosticReason
+from convert_sdk import LifecycleEvent
+from convert_sdk.events import QueueReleasedPayload
 
-diag = context.diagnose_experience("checkout-experiment")
+def on_released(payload: QueueReleasedPayload, error=None) -> None:
+    if error is not None:
+        print(f"delivery FAILED: status={payload.status_code}")
+    else:
+        print(f"released {payload.batch_size} events (reason={payload.reason})")
 
-print(diag.resolved)     # bool — True when bucketed
-print(diag.reason)       # DiagnosticReason enum value
-print(diag.message)      # human-readable description
-print(dict(diag.details))  # redaction-safe operational fields
+core.on(LifecycleEvent.API_QUEUE_RELEASED, on_released)
 ```
 
-The same pattern applies to features, goals, and arbitrary config entities:
+### Minimum reproduction for a bug report
 
-```python
-feat_diag = context.diagnose_feature("checkout-banner")
-goal_diag = context.diagnose_goal("purchase_completed")
-entity_diag = context.diagnose_entity("experience", "checkout-experiment")
-```
-
-See [Type Hints](TypeHints) for the field-by-field reference of each diagnostic
-class.
-
-## DiagnosticReason codes
-
-| `DiagnosticReason` | Value | Meaning |
-|--------------------|-------|---------|
-| `RESOLVED` | `"resolved"` | The request resolved to a concrete outcome |
-| `AUDIENCE_MISMATCH` | `"audience_mismatch"` | Visitor did not satisfy audience/location rules |
-| `EXPERIENCE_NOT_FOUND` | `"experience_not_found"` | No experience matched the requested key |
-| `FEATURE_NOT_IN_SELECTED_VARIATIONS` | `"feature_not_in_selected_variations"` | Feature declared but visitor's variation carries no change for it |
-| `FEATURE_NOT_FOUND` | `"feature_not_found"` | No feature matched the requested key |
-| `GOAL_NOT_FOUND` | `"goal_not_found"` | No goal matched the requested key |
-| `ENTITY_NOT_FOUND` | `"entity_not_found"` | Config-entity lookup found no match |
-| `PROJECT_MAPPING_REQUIRED` | `"project_mapping_required"` | Loaded config lacks required project mapping |
-
-## Cross-SDK comparable fields
-
-The `ExperienceDiagnostic.details` dict includes operational fields like
-`bucket_value` when bucketing was attempted. The bucket value is deterministic
-across all Convert SDKs for the same `(visitor_id, experience_id)` pair — you
-can compare the Python SDK's `bucket_value` to the JavaScript SDK's output to
-verify parity.
-
-The parity test suite in the python-sdk repository under `tests/parity/`
-exercises this contract with shared test vectors.
-
-To re-derive a bucket value by hand:
-
-```python
-from convert_sdk.evaluation.bucketing import get_bucket_value_for_visitor
-
-bucket = get_bucket_value_for_visitor(
-    visitor_id="visitor-abc123",
-    experience_id="exp-checkout",
-)
-print("bucket_value:", bucket)  # compare to JS SDK output
-```
-
-The Python SDK uses a pure-Python MurmurHash3 32-bit implementation with seed
-`9999`. The hash input is always `f"{experience_id}{visitor_id}"` (experience id
-first). The JavaScript and PHP SDKs use the same algorithm and input order.
-
-## Checking initialization health
-
-```python
-import os
-from convert_sdk import Core, SDKConfig, ConfigLoadError
-
-try:
-    core = Core(SDKConfig(sdk_key=os.environ["CONVERT_SDK_KEY"])).initialize()
-except ConfigLoadError as exc:
-    print("code:", exc.code)
-    print("context:", dict(exc.context))
-
-print("is_ready:", core.is_ready)
-snapshot = core.current_config
-if snapshot is not None:
-    print("experiences:", len(snapshot.experiences_by_key))
-    print("features:", len(snapshot.features_by_key))
-    print("goals:", len(snapshot.goals_by_key))
-```
-
-If `core.is_ready` is `True` but entity counts are zero, the config was loaded
-but is empty — check whether the correct environment was requested.
-
-## Tracking delivery failures
-
-If events are not appearing in the Convert dashboard:
-
-1. Confirm `core.flush()` is called before the process exits or the request
-   completes.
-2. Subscribe to `LifecycleEvent.API_QUEUE_RELEASED` to capture delivery errors
-   (see [Code Examples — Queue Control](CodeExamples#queue-control)).
-3. Check `TrackingDeliveryError.status_code` if a delivery exception was raised.
-4. Confirm that `sdk_key` is present — the transport requires it for the
-   tracking route.
-
-## Filing a bug report
-
-Collect the following before opening an issue:
-
-1. **SDK version** — `python -c "import convert_sdk; print(convert_sdk.__version__)"`
-2. **Python version** — `python --version`
-3. **Initialization mode** — SDK key or direct config?
-4. **Diagnostic result** — For evaluation or tracking failures, use the
-   `diagnose_*` methods and include the full `reason`, `message`, and `details`
-   fields.
-5. **Error details** — If an exception was raised, include `exc.code` and
-   `dict(exc.context)`.
-6. **Privacy note** — Raw visitor ids and SDK keys are automatically redacted in
-   diagnostic logs; do not manually re-add them to your bug report.
-
-## Minimum reproduction
-
-When filing a bug, include a minimal standalone script that reproduces the issue
-using direct config mode (no network dependency):
+Use `data=` mode (no network dependency, no credential exposure) for any
+reproduction:
 
 ```python
 from convert_sdk import Core, SDKConfig
@@ -247,17 +342,28 @@ config = {
 
 core = Core(SDKConfig(data=config)).initialize()
 context = core.create_context("repro-visitor-1", visitor_attributes={"tier": "premium"})
+
 diag = context.diagnose_experience("your-experience-key")
 print(diag.resolved, diag.reason, dict(diag.details))
 core.close()
 ```
 
-Using `data` instead of `sdk_key` avoids network dependencies and
-confidential key exposure in bug reports.
+### Bug report checklist
+
+Before opening an issue, collect:
+
+1. **SDK version** — `python -c "import convert_sdk; print(convert_sdk.__version__)"`
+2. **Python version** — `python --version`
+3. **Initialization mode** — `sdk_key` (remote) or `data` (direct)?
+4. **Diagnostic result** — full `reason`, `message`, and `dict(details)` from the relevant `diagnose_*` call.
+5. **Error details** — if an exception was raised, include `exc.code` and `dict(exc.context)`.
+6. **Privacy** — raw visitor ids and SDK keys are already redacted in diagnostic logs and `details`; do not manually re-add them.
+
+---
 
 ## What to read next
 
-- [Type Hints](TypeHints) — full reference for `*Diagnostic` and result types
-- [Code Examples — Queue Control](CodeExamples#queue-control) — lifecycle events for delivery monitoring
-- [Extending](Extending) — replace the logger or transport for custom observability
+- [Type Hints](TypeHints) — field reference for all `*Diagnostic` and result types
+- [Code Examples](CodeExamples) — queue-control and lifecycle event examples
+- [Extending](Extending) — injecting a custom logger or transport
 - [Troubleshooting](troubleshooting) — common cross-SDK issues and fixes

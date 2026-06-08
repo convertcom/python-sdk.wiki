@@ -1,124 +1,148 @@
 # Convert Python SDK
 
-The Convert Python SDK allows developers to integrate **A/B testing**, **feature
-flags**, and *personalization* into their Python applications. It manages
-different user *experiences* and *features* based on visitor data and defined
-rules, while tracking visitor interactions and *conversions*.
+The Convert Experiences FullStack SDK for Python — server-side A/B testing,
+feature flags, and personalizations for Python 3.9+ applications (Django,
+Flask, FastAPI, and plain Python services).
+
+The SDK is framework-agnostic and sync-first. You can reach your first
+experiment value in plain Python, with no web framework, and — using direct
+config — with no network call at all.
 
 **Source Repository:** [python-sdk](https://github.com/convertcom/python-sdk)
 
 ```mermaid
 flowchart TD
-    A0["Core (ConvertSDK entry point)"]
-    A1["Context"]
+    A0["Core (SDK entry point)"]
+    A1["Context (per-visitor)"]
     A2["DataStore (visitor + dedup state)"]
     A3["evaluation.rules"]
-    A4["evaluation.bucketing"]
-    A5["Transport (config + tracking I/O)"]
+    A4["evaluation.bucketing (MurmurHash3-32)"]
+    A5["Transport (config fetch + tracking delivery)"]
     A6["evaluation.experiences"]
     A7["evaluation.features"]
     A8["TrackingQueue"]
     A9["EventBus / LifecycleEvent"]
     A10["ConfigSnapshot / SDKConfig"]
-    A11["ConfigRefresher (opt-in daemon)"]
+    A11["ConfigRefresher (opt-in daemon, Phase 2)"]
     A0 -- "Creates" --> A1
     A0 -- "Fetches config via" --> A5
     A0 -- "Owns" --> A8
     A0 -- "Fires events via" --> A9
     A0 -- "Spawns (opt-in)" --> A11
     A11 -- "Refreshes via" --> A5
-    A11 -- "Swaps" --> A10
+    A11 -- "Atomically swaps" --> A10
     A1 -- "Runs experiments via" --> A6
     A1 -- "Runs features via" --> A7
-    A1 -- "Reads/writes via" --> A2
-    A1 -- "Releases via" --> A8
+    A1 -- "Reads/writes state via" --> A2
     A6 -- "Buckets via" --> A4
     A6 -- "Matches rules via" --> A3
     A7 -- "Buckets via" --> A4
     A7 -- "Matches rules via" --> A3
     A8 -- "Delivers via" --> A5
     A8 -- "Fires events via" --> A9
-    A0 -- "Holds" --> A10
+    A0 -- "Holds snapshot" --> A10
 ```
 
-## Key Differences from the JavaScript SDK
+## Hello, variation
 
-The Python SDK shares the same architecture and bucketing algorithm as the
-[JavaScript SDK](https://github.com/convertcom/javascript-sdk/wiki) and
-[PHP SDK](https://github.com/convertcom/php-sdk/wiki), ensuring cross-SDK
-deterministic variation assignment. However, it is adapted for Python's
-idioms and the dominant Python backend shape (Django/Flask/FastAPI request
-handlers, scripts, batch jobs):
+The fastest path to a first bucketed variation uses **direct config** — a
+preloaded payload, no network call:
 
-- **Synchronous execution** — No Promises or `async/await`. `Core(SDKConfig(...))`
-  blocks until the SDK is ready and returns. An `AsyncCore` surface is planned
-  for Phase 3 (see [Async and Framework Integrations](AsyncAndFrameworks)).
-- **Typed dataclasses** — `ExperienceResult`, `FeatureResult`, and every
-  `*Diagnostic` are frozen dataclasses with field-level type hints. Errors
-  carry structured `.code` and `.context`.
-- **`SDKConfig` instead of dicts** — initialization options are a typed
-  dataclass (`SDKConfig`, `TransportConfig`, `RefreshConfig`). Queue and
-  tracking settings (`batch_size`, `auto_flush_interval_ms`) are fields
-  directly on `SDKConfig` — there is no separate `TrackingConfig`.
-- **`Protocol`-based extension** — `Transport`, `DataStore`, and `EventBus` use
-  structural typing (PEP 544). No subclassing needed.
-- **Opt-in background refresh** — Long-running services pass
-  `SDKConfig(refresh=RefreshConfig(...))`. By default no daemon thread runs.
-- **Sync conversion queue** — `core.flush()` is synchronous. Call it at
-  end-of-request, in a `finally` block, or via middleware. Auto-flush on a
-  timer is opt-in via `SDKConfig.auto_flush_interval_ms`.
+```python
+from convert_sdk import Core, SDKConfig
 
-## Getting Started
+config_data = {
+    "account_id": "100123",
+    "project": {"id": "200456"},
+    "experiences": [
+        {
+            "id": "e1",
+            "key": "checkout-experiment",
+            "variations": [
+                {"id": "v1", "key": "control",   "traffic_allocation": 50.0},
+                {"id": "v2", "key": "treatment", "traffic_allocation": 50.0},
+            ],
+        }
+    ],
+}
 
-- [How Convert Works](https://github.com/convertcom/python-sdk/wiki/how-convert-works)
-- [Architecture Overview](https://github.com/convertcom/python-sdk/wiki/architecture-overview)
-- [Data Model Reference](https://github.com/convertcom/python-sdk/wiki/data-model)
-- [Quickstart Overview](https://github.com/convertcom/python-sdk/wiki/quickstart-overview)
-- [Requirements & Constraints](https://github.com/convertcom/python-sdk/wiki/fullstack-constraints)
+core = Core(SDKConfig(data=config_data)).initialize()
+context = core.create_context("visitor-001")
+
+result = context.run_experience("checkout-experiment")
+if result is not None:
+    print("Bucketed into:", result.variation_key)
+
+core.close()
+```
+
+`initialize()` is synchronous and returns a ready `Core`. No callbacks, no
+`async/await`, no web framework required.
+
+## How the Python SDK differs from the JavaScript SDK
+
+The Python SDK shares the same bucketing algorithm (pure-Python MurmurHash3-32,
+seed 9999) and the same config/targeting rule model as the JavaScript and PHP
+SDKs. The same visitor and experience always resolve to the same variation across
+all three. Python-specific adaptations:
+
+- **Synchronous API.** No Promises. `Core(SDKConfig(...)).initialize()` blocks
+  until ready and returns. An async surface is planned for Phase 3 — see
+  [Async & Frameworks](AsyncAndFrameworks).
+- **Typed frozen dataclasses.** `ExperienceResult`, `FeatureResult`, and
+  `*Diagnostic` types are stdlib frozen dataclasses with full type hints.
+  `SDKConfig`, `TransportConfig`, and `RefreshConfig` are frozen dataclasses
+  too — no dict-of-dicts configuration.
+- **No separate tracking config.** Queue settings (`batch_size`,
+  `auto_flush_interval_ms`) are fields on `SDKConfig` directly. There is no
+  `TrackingConfig` class.
+- **`Protocol`-based extension.** `Transport`, `DataStore`, and `EventBus` are
+  `@runtime_checkable` Protocols (PEP 544). No subclassing needed — duck-type
+  your own adapter.
+- **Opt-in background refresh.** Pass `SDKConfig(refresh=RefreshConfig(...))`
+  to enable a daemon refresh thread. No daemon thread runs by default.
+- **Sync flush.** `core.flush()` is synchronous. Call it at end-of-request, in
+  a `finally` block, or via middleware. Auto-flush on a timer is opt-in via
+  `SDKConfig.auto_flush_interval_ms`.
+
+## Getting started
+
+- [How Convert Works](how-convert-works)
+- [Architecture Overview](architecture-overview)
+- [Data Model](data-model)
+- [Quickstart Overview](quickstart-overview)
+- [Requirements](fullstack-constraints)
 
 ## Python SDK
 
-- [Quickstart](https://github.com/convertcom/python-sdk/wiki/Quickstart)
-- [Installation](https://github.com/convertcom/python-sdk/wiki/Installation)
-- [Initialization](https://github.com/convertcom/python-sdk/wiki/Initialization)
-- [Configuration Options](https://github.com/convertcom/python-sdk/wiki/Configuration)
-- [Code Examples](https://github.com/convertcom/python-sdk/wiki/CodeExamples)
-- [Type Hints](https://github.com/convertcom/python-sdk/wiki/TypeHints)
-- [Diagnostics & Support](https://github.com/convertcom/python-sdk/wiki/Diagnostics)
-- [Extending](https://github.com/convertcom/python-sdk/wiki/Extending)
-- [Testing](https://github.com/convertcom/python-sdk/wiki/Testing)
-- [Async and Framework Integrations](https://github.com/convertcom/python-sdk/wiki/AsyncAndFrameworks)
+- [Quickstart](Quickstart)
+- [Installation](Installation)
+- [Initialization](Initialization)
+- [Configuration](Configuration)
+- [Code Examples](CodeExamples)
+- [Type Hints](TypeHints)
+- [Diagnostics](Diagnostics)
+- [Testing](Testing)
+- [Extending](Extending)
+- [Async & Frameworks](AsyncAndFrameworks)
 
-## Migration Guides
+## Migration guides
 
-- [Migrating from the JavaScript SDK](https://github.com/convertcom/python-sdk/wiki/MigrationFromJavascript)
-- [Migrating from Raw REST](https://github.com/convertcom/python-sdk/wiki/MigrationFromRest)
+- [Migration from JavaScript SDK](MigrationFromJavascript)
+- [Migration from REST](MigrationFromRest)
 
-## Core Concepts
+## How-to guides
 
-- [Experiences & Variations](https://github.com/convertcom/python-sdk/wiki/experiences-and-variations)
-- [Feature Flags](https://github.com/convertcom/python-sdk/wiki/feature-flags)
-- [Bucketing Algorithm](https://github.com/convertcom/python-sdk/wiki/bucketing-algorithm)
-- [Rule Evaluation & Targeting](https://github.com/convertcom/python-sdk/wiki/rule-evaluation)
-- [Segments](https://github.com/convertcom/python-sdk/wiki/segments)
-- [Data Management](https://github.com/convertcom/python-sdk/wiki/data-management)
-- [Event System](https://github.com/convertcom/python-sdk/wiki/event-system)
-- [API Communication & Tracking](https://github.com/convertcom/python-sdk/wiki/api-communication)
-
-## How-To Guides
-
-- [Running Experiences](https://github.com/convertcom/python-sdk/wiki/running-experiences)
-- [Running Features](https://github.com/convertcom/python-sdk/wiki/running-features)
-- [Tracking Conversions](https://github.com/convertcom/python-sdk/wiki/tracking-conversions)
-- [Visitor Context & Properties](https://github.com/convertcom/python-sdk/wiki/visitor-context)
-- [Persistent DataStore](https://github.com/convertcom/python-sdk/wiki/persistent-datastore)
-- [Troubleshooting](https://github.com/convertcom/python-sdk/wiki/troubleshooting)
-
-## Edge & Integrations
-
-- [LLM / AI Testing (llms.txt)](https://github.com/convertcom/python-sdk/wiki/llm-testing)
+- [Running Experiences](running-experiences)
+- [Running Features](running-features)
+- [Tracking Conversions](tracking-conversions)
+- [Visitor Context](visitor-context)
+- [Persistent DataStore](persistent-datastore)
+- [Segments](segments)
+- [Feature Flags](feature-flags)
+- [Troubleshooting](troubleshooting)
 
 ## Maintainers
 
-- [Roadmap](https://github.com/convertcom/python-sdk/wiki/Roadmap)
-- [Release Process](https://github.com/convertcom/python-sdk/wiki/ReleaseProcess)
+- [Roadmap](Roadmap)
+- [Release Process](ReleaseProcess)

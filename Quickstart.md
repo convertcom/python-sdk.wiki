@@ -1,6 +1,9 @@
-# Python SDK — Quickstart
+# Quickstart — 5-minute guide
 
-A copy-paste-ready guide to get the Convert Python SDK running in under 5 minutes.
+Get the Convert Python SDK running and bucket your first visitor in under 5
+minutes. This guide uses **direct config** (an inline dict, no network call) so
+it runs anywhere without an SDK key. A remote (`sdk_key`) variant is shown at
+the end.
 
 ## 1. Install
 
@@ -8,128 +11,216 @@ A copy-paste-ready guide to get the Convert Python SDK running in under 5 minute
 pip install convert-python-sdk
 ```
 
-Or with `uv`:
+Python 3.9 or newer is required. `httpx` is installed automatically as the only
+runtime dependency — it is only used when you initialize with an `sdk_key`. See
+[Installation](Installation) for `uv` and Poetry alternatives.
 
-```bash
-uv add convert-python-sdk
-```
+## 2. Initialize with direct config (offline, no network)
 
-The install includes `httpx` as the default HTTP client — no extra install is
-needed. Python 3.9 or newer is required. To swap the default transport, see
-[Extending](Extending#substituting-the-transport).
-
-## 2. Full Working Example
+Prefer direct config for local development, tests, and offline tooling. It makes
+no network call and is ready immediately.
 
 ```python
-import os
+from convert_sdk import Core, SDKConfig
 
-from convert_sdk import (
-    Core,
-    SDKConfig,
-    TransportConfig,
-    FeatureStatus,
-    ConversionStatus,
-)
+config_data = {
+    "account_id": "100123",
+    "project": {"id": "200456"},
+    "experiences": [
+        {
+            "id": "e1",
+            "key": "checkout-experiment",
+            "variations": [
+                {"id": "v1", "key": "control",   "traffic_allocation": 50.0},
+                {"id": "v2", "key": "treatment", "traffic_allocation": 50.0},
+            ],
+        }
+    ],
+    "goals": [
+        {"id": "g1", "key": "purchase_completed"},
+    ],
+}
 
-# 1. Initialize the SDK (sync, blocking)
-core = Core(
-    SDKConfig(
-        sdk_key=os.environ["CONVERT_SDK_KEY"],
-        environment="production",
-        transport=TransportConfig(
-            base_url="https://cdn-4.convertexperiments.com",
-        ),
-    )
-).initialize()
+core = Core(SDKConfig(data=config_data)).initialize()
+assert core.is_ready
+```
 
-# 2. Verify the SDK is ready
-assert core.is_ready, "SDK failed to initialize"
+`initialize()` is synchronous and returns a ready `Core`. `is_ready` is `True`
+once the config snapshot is loaded — reaching it already implies success.
 
-# 3. Create a visitor context
+## 3. Create a visitor context
+
+Bind a visitor identity and optional attributes to the current config snapshot:
+
+```python
 context = core.create_context(
-    "visitor-123",
-    visitor_attributes={"country": "US", "plan": "premium"},
+    "visitor-001",
+    visitor_attributes={"country": "US", "plan": "pro"},
 )
+```
 
-# 4. Run an experience
-result = context.run_experience("homepage-redesign")
+Attributes are copied defensively. Later mutations to the dict you pass do not
+affect the context. Keep and reuse the returned `context` for the same visitor —
+the SDK does not cache contexts for you.
 
+## 4. Run an experience
+
+`run_experience` returns a typed `ExperienceResult` when the visitor qualifies
+and buckets into a variation, or `None` for any normal miss. It never raises for
+ordinary no-match outcomes and performs no network I/O.
+
+```python
+result = context.run_experience("checkout-experiment")
 if result is not None:
-    print(f"Experience: {result.experience_key}")
-    print(f"Variation:  {result.variation_key}")
+    print(result.experience_key)   # "checkout-experiment"
+    print(result.variation_key)    # "control" or "treatment"
+    print(result.variation_id)     # "v1" or "v2"
+```
 
-# 5. Resolve a feature flag
-feature = context.run_feature("dark-mode")
+`None` is a normal outcome — it means the visitor did not qualify or the
+experience was not found. No exception is raised.
 
-if feature is not None and feature.status == FeatureStatus.ENABLED:
-    theme = feature.variables.get("theme", "dark")
-    print(f"Dark mode theme: {theme}")
+## 5. Track a conversion
 
-# 6. Track a conversion with revenue
-result = context.track_conversion(
-    "purchase-completed",
-    revenue=49.99,
-    conversion_data={"transaction_id": "txn-abc-123"},
+`track_conversion` records a goal conversion synchronously. It deduplicates by
+`(visitor_id, goal_id)` and appends to an in-process queue. **No network call
+happens on `track_conversion`.**
+
+```python
+from convert_sdk import ConversionStatus
+
+result = context.track_conversion("purchase_completed", revenue=49.99)
+print(result.tracked)   # True
+print(result.status)    # ConversionStatus.QUEUED
+
+# A default duplicate for the same (visitor, goal) is suppressed:
+again = context.track_conversion("purchase_completed")
+print(again.tracked)    # False
+print(again.reason)     # "deduplicated"
+
+# Re-track with force_multiple for repeated revenue / transactions:
+context.track_conversion("purchase_completed", revenue=10.0, force_multiple=True)
+```
+
+An unknown goal key is a typed result (`ConversionStatus.GOAL_NOT_FOUND`), not
+an exception.
+
+## 6. Flush and close
+
+Deliver queued events and release transport resources. Call `flush()` explicitly
+at the end of a request, before process exit, or in a `finally` block:
+
+```python
+core.flush()   # delivers queued tracking events synchronously
+core.close()   # releases transport resources
+```
+
+There is no auto-flush by default — see [Configuration](Configuration) for the
+`batch_size` and `auto_flush_interval_ms` options and
+[Tracking Conversions](tracking-conversions) for per-runtime patterns.
+
+## Complete direct-config example
+
+```python
+from convert_sdk import Core, SDKConfig, ConversionStatus
+
+config_data = {
+    "account_id": "100123",
+    "project": {"id": "200456"},
+    "experiences": [
+        {
+            "id": "e1",
+            "key": "checkout-experiment",
+            "variations": [
+                {"id": "v1", "key": "control",   "traffic_allocation": 50.0},
+                {"id": "v2", "key": "treatment", "traffic_allocation": 50.0},
+            ],
+        }
+    ],
+    "goals": [
+        {"id": "g1", "key": "purchase_completed"},
+    ],
+}
+
+core = Core(SDKConfig(data=config_data)).initialize()
+
+context = core.create_context(
+    "visitor-001",
+    visitor_attributes={"country": "US", "plan": "pro"},
 )
-if result.status is ConversionStatus.QUEUED:
-    print("conversion queued")
 
-# 7. Flush queued tracking events before the process exits or the request ends
+result = context.run_experience("checkout-experiment")
+if result is not None:
+    print("Variation:", result.variation_key)
+
+conversion = context.track_conversion("purchase_completed", revenue=49.99)
+assert conversion.status is ConversionStatus.QUEUED
+
 core.flush()
 core.close()
 ```
 
-## Key Points
+## Remote initialization (`sdk_key`)
 
-- **Synchronous:** The Python SDK is fully synchronous. There is no `on_ready()`
-  coroutine. `Core(SDKConfig(...)).initialize()` blocks while the config is
-  fetched and returns when the SDK is ready.
-- **`is_ready`:** Read `core.is_ready` after `initialize()`; it is `True` once
-  the snapshot is loaded. A failed config fetch raises `ConfigLoadError` from
-  `initialize()`, so reaching `core.is_ready` already implies success.
-- **No auto-flush by default:** Tracking events are queued in-process. Call
-  `core.flush()` explicitly at end-of-request, before exit, or in a `finally`
-  block. See [Code Examples — Queue Control](CodeExamples#queue-control).
-- **Config refresh is opt-in:** Long-running services that want background
-  config refresh must pass `SDKConfig(refresh=RefreshConfig(...))`. See
-  [Initialization § automatic config refresh](Initialization#automatic-config-refresh-opt-in).
-- **`None` is a normal outcome:** `run_experience()` and `run_feature()` return
-  `None` when the visitor doesn't qualify — no exception is raised.
-- **Goal not found is a result, not an exception:** `track_conversion()` returns
-  a `ConversionResult` with `status == ConversionStatus.GOAL_NOT_FOUND` when the
-  goal key is absent from the config — it never raises for this case.
-
-## Direct config (no network)
-
-For tests, CI, or local development, pass an inline config dict:
+For production use, fetch live config from the Convert CDN by providing your SDK
+key. Read the key from the environment — never hard-code credentials:
 
 ```python
+import os
 from convert_sdk import Core, SDKConfig
 
-core = Core(SDKConfig(data={
-    "account_id": "1001",
-    "project": {"id": "2002", "name": "Demo"},
-    "experiences": [],
-    "features": [],
-    "goals": [],
-})).initialize()
+core = Core(SDKConfig(sdk_key=os.environ["CONVERT_SDK_KEY"])).initialize()
+context = core.create_context("visitor-001")
+
+result = context.run_experience("checkout-experiment")
+if result is not None:
+    print("Variation:", result.variation_key)
+
+core.flush()
+core.close()
 ```
+
+`initialize()` fetches config over HTTPS (using the `httpx`-backed transport)
+and raises `ConfigLoadError` if the fetch fails. All subsequent evaluation calls
+are local and require no network.
 
 ## Context manager
 
+`Core` is a context manager. Using it as one is the recommended pattern for
+scripts and short-lived code because `close()` is called automatically on exit,
+even if an exception is raised inside the block:
+
 ```python
 from convert_sdk import Core, SDKConfig
 
-with Core(SDKConfig(data=project_config)).initialize() as core:
-    context = core.create_context("visitor-1")
+with Core(SDKConfig(data=config_data)).initialize() as core:
+    context = core.create_context("visitor-001")
     result = context.run_experience("checkout-experiment")
-# core.close() called automatically; queued events flushed
+    if result is not None:
+        print("Variation:", result.variation_key)
+# flush() and close() called automatically on exit
 ```
 
-## Next Steps
+## Key points
 
-- [Installation](Installation) — Python version, optional dependencies, virtualenv setup
-- [Initialization](Initialization) — SDK Key vs. direct config, `RefreshConfig`
-- [Configuration](Configuration) — Full config options reference
-- [Code Examples](CodeExamples) — All SDK methods with examples
-- [Type Hints](TypeHints) — Dataclasses, Protocols, and enums reference
+- **`initialize()` is synchronous.** It blocks until the SDK is ready. There
+  is no callback or `async/await` in the public API.
+- **`None` is a normal outcome.** `run_experience()` and `run_feature()` return
+  `None` when a visitor does not qualify — never raise.
+- **No auto-flush by default.** Queued tracking events are held in-process
+  until you call `core.flush()`, the `batch_size` threshold is hit (default 10),
+  or the optional `auto_flush_interval_ms` timer fires.
+- **Direct config = no network.** Passing `data=` to `SDKConfig` never makes a
+  network call — safe for tests, CI, and offline tooling.
+- **One runtime dependency.** `httpx>=0.28,<1.0` is the only runtime
+  dependency, and it is only used in `sdk_key` mode.
+
+## Next steps
+
+- [Installation](Installation) — Python version matrix, all install methods, import cheat-sheet
+- [Initialization](Initialization) — `SDKConfig` options, remote vs. direct config, `RefreshConfig`
+- [Configuration](Configuration) — full options reference
+- [Running Experiences](running-experiences) — evaluation deep-dive
+- [Running Features](running-features) — feature flag resolution and typed variables
+- [Tracking Conversions](tracking-conversions) — deduplication, revenue, per-runtime flush patterns
+- [Code Examples](CodeExamples) — all SDK methods with examples
