@@ -102,7 +102,7 @@ event loop."
 ## Public method names already reserve async flexibility
 
 Most MVP names — `run_experience`, `run_feature`, `run_experiences`,
-`run_features`, `track_conversion`, `flush_tracking`, `refresh_now` —
+`run_features`, `track_conversion`, `flush`, `refresh_now` —
 work as-is for both surfaces. The async surface gets the same names on
 its `AsyncContext` / `AsyncCore` classes:
 
@@ -110,12 +110,14 @@ its `AsyncContext` / `AsyncCore` classes:
 # Sync (today)
 result = context.run_experience("checkout-flow")
 context.track_conversion("purchase")
+core.flush()
 core.refresh_now()
 core.close()
 
 # Async (planned, not shipped)
 result = await async_context.run_experience("checkout-flow")
 await async_context.track_conversion("purchase")
+await async_core.flush()
 await async_core.refresh_now()
 await async_core.aclose()
 ```

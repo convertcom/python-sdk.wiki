@@ -28,6 +28,7 @@ from convert_sdk import (
     SDKConfig,
     TransportConfig,
     FeatureStatus,
+    ConversionStatus,
 )
 
 # 1. Initialize the SDK (sync, blocking)
@@ -36,10 +37,10 @@ core = Core(
         sdk_key=os.environ["CONVERT_SDK_KEY"],
         environment="production",
         transport=TransportConfig(
-            config_endpoint="https://cdn-4.convertexperiments.com/api/v1",
+            base_url="https://cdn-4.convertexperiments.com",
         ),
     )
-)
+).initialize()
 
 # 2. Verify the SDK is ready
 assert core.is_ready, "SDK failed to initialize"
@@ -47,14 +48,11 @@ assert core.is_ready, "SDK failed to initialize"
 # 3. Create a visitor context
 context = core.create_context(
     "visitor-123",
-    {"country": "US", "plan": "premium"},
+    visitor_attributes={"country": "US", "plan": "premium"},
 )
 
 # 4. Run an experience
-result = context.run_experience(
-    "homepage-redesign",
-    location_attributes={"path": "/"},
-)
+result = context.run_experience("homepage-redesign")
 
 if result is not None:
     print(f"Experience: {result.experience_key}")
@@ -68,48 +66,64 @@ if feature is not None and feature.status == FeatureStatus.ENABLED:
     print(f"Dark mode theme: {theme}")
 
 # 6. Track a conversion with revenue
-context.track_conversion(
+result = context.track_conversion(
     "purchase-completed",
-    conversion_data={
-        "revenue": 49.99,
-        "transaction_id": "txn-abc-123",
-    },
+    revenue=49.99,
+    conversion_data={"transaction_id": "txn-abc-123"},
 )
+if result.status is ConversionStatus.QUEUED:
+    print("conversion queued")
 
 # 7. Flush queued tracking events before the process exits or the request ends
-flush = context.release_queues(reason="end_of_request")
-print(f"Delivered {flush.delivered_event_count} events")
+core.flush()
+core.close()
 ```
 
 ## Key Points
 
 - **Synchronous:** The Python SDK is fully synchronous. There is no `on_ready()`
-  coroutine. `Core(SDKConfig(...))` blocks while the config is fetched and
-  returns when the SDK is ready.
-- **`is_ready`:** Read `core.is_ready` after construction; it is `True` once
+  coroutine. `Core(SDKConfig(...)).initialize()` blocks while the config is
+  fetched and returns when the SDK is ready.
+- **`is_ready`:** Read `core.is_ready` after `initialize()`; it is `True` once
   the snapshot is loaded. A failed config fetch raises `ConfigLoadError` from
-  `__init__`, so reaching `core.is_ready` already implies success.
-- **No auto-flush:** Tracking events are queued in-process. Call
-  `context.release_queues()` explicitly at end-of-request, before exit, or in
-  a `finally` block. See [Code Examples — Queue Control](CodeExamples#queue-control).
+  `initialize()`, so reaching `core.is_ready` already implies success.
+- **No auto-flush by default:** Tracking events are queued in-process. Call
+  `core.flush()` explicitly at end-of-request, before exit, or in a `finally`
+  block. See [Code Examples — Queue Control](CodeExamples#queue-control).
 - **Config refresh is opt-in:** Long-running services that want background
   config refresh must pass `SDKConfig(refresh=RefreshConfig(...))`. See
   [Initialization § automatic config refresh](Initialization#automatic-config-refresh-opt-in).
 - **`None` is a normal outcome:** `run_experience()` and `run_feature()` return
   `None` when the visitor doesn't qualify — no exception is raised.
+- **Goal not found is a result, not an exception:** `track_conversion()` returns
+  a `ConversionResult` with `status == ConversionStatus.GOAL_NOT_FOUND` when the
+  goal key is absent from the config — it never raises for this case.
 
 ## Direct config (no network)
 
 For tests, CI, or local development, pass an inline config dict:
 
 ```python
-core = Core(SDKConfig(config_data={
+from convert_sdk import Core, SDKConfig
+
+core = Core(SDKConfig(data={
     "account_id": "1001",
     "project": {"id": "2002", "name": "Demo"},
     "experiences": [],
     "features": [],
     "goals": [],
-}))
+})).initialize()
+```
+
+## Context manager
+
+```python
+from convert_sdk import Core, SDKConfig
+
+with Core(SDKConfig(data=project_config)).initialize() as core:
+    context = core.create_context("visitor-1")
+    result = context.run_experience("checkout-experiment")
+# core.close() called automatically; queued events flushed
 ```
 
 ## Next Steps

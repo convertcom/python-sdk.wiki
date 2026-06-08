@@ -57,14 +57,16 @@ handlers, scripts, batch jobs):
   `*Diagnostic` are frozen dataclasses with field-level type hints. Errors
   carry structured `.code` and `.context`.
 - **`SDKConfig` instead of dicts** — initialization options are a typed
-  dataclass (`SDKConfig`, `TransportConfig`, `TrackingConfig`, `RefreshConfig`).
+  dataclass (`SDKConfig`, `TransportConfig`, `RefreshConfig`). Queue and
+  tracking settings (`batch_size`, `auto_flush_interval_ms`) are fields
+  directly on `SDKConfig` — there is no separate `TrackingConfig`.
 - **`Protocol`-based extension** — `Transport`, `DataStore`, and `EventBus` use
   structural typing (PEP 544). No subclassing needed.
 - **Opt-in background refresh** — Long-running services pass
   `SDKConfig(refresh=RefreshConfig(...))`. By default no daemon thread runs.
-- **Sync conversion queue** — `release_queues()` is synchronous. Call it at
-  end-of-request, in a `finally` block, or via middleware. There is no
-  auto-flush on a timer.
+- **Sync conversion queue** — `core.flush()` is synchronous. Call it at
+  end-of-request, in a `finally` block, or via middleware. Auto-flush on a
+  timer is opt-in via `SDKConfig.auto_flush_interval_ms`.
 
 ## Getting Started
 

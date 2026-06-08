@@ -26,7 +26,7 @@ This wiki contains two types of pages:
 | [Quickstart](Quickstart) | 5-minute Python setup and first experiment |
 | [Installation](Installation) | Install via pip, uv, or Poetry — Python 3.9+ required |
 | [Initialization](Initialization) | SDK Key vs. direct config, sync init, opt-in `RefreshConfig` |
-| [Configuration](Configuration) | Field-by-field reference for `SDKConfig`, `TransportConfig`, `TrackingConfig`, `RefreshConfig` |
+| [Configuration](Configuration) | Field-by-field reference for `SDKConfig`, `TransportConfig`, `RefreshConfig`; queue settings (`batch_size`, `auto_flush_interval_ms`) on `SDKConfig` |
 | [Code Examples](CodeExamples) | Complete examples for every public method on `Core` and `Context` |
 | [Type Hints](TypeHints) | Frozen dataclasses, Protocols, enums, error hierarchy |
 | [Diagnostics](Diagnostics) | Logging, error codes, `diagnose_*` methods, support workflows |

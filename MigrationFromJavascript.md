@@ -12,21 +12,20 @@ rather than JavaScript idioms.
 
 | JavaScript SDK | Python SDK | Notes |
 |----------------|------------|-------|
-| `Core` constructor | `Core(SDKConfig(...))` | Same concept; Python uses a dataclass config object |
+| `Core` constructor | `Core(SDKConfig(...)).initialize()` | Python uses a dataclass config; `initialize()` is explicit |
 | `core.onReady()` | `core.is_ready` | Python init is synchronous; no async promise |
-| `core.createContext(visitorId, attributes)` | `core.create_context(visitor_id, attributes)` | snake_case |
-| `context.runExperience(key, opts)` | `context.run_experience(key, ...)` | Returns typed dataclass, not plain dict |
-| `context.runExperiences(opts)` | `context.run_experiences(...)` | Returns `list[ExperienceResult]` |
-| `context.runFeature(key, opts)` | `context.run_feature(key, ...)` | Returns `FeatureResult \| None` |
-| `context.runFeatures(opts)` | `context.run_features(...)` | Returns `list[FeatureResult]` |
-| `context.trackConversion(key, data)` | `context.track_conversion(key, conversion_data=...)` | Data shape differs — see below |
-| `context.setDefaultSegments(segments)` | `context.set_default_segments(segment_keys)` | Takes a sequence of string keys |
-| `context.runCustomSegments(keys, attrs)` | `context.run_custom_segments(keys, rule_data=...)` | Returns `tuple[str, ...]` |
-| `core.on(event, handler)` | `core.on(LifecycleEvent.X, handler)` | Typed enum instead of string |
-| `core.off(event, handler)` | `core.off(LifecycleEvent.X, handler)` | Same pattern |
-| `context.releaseQueues()` | `context.release_queues(reason=...)` | Optional reason string |
+| `core.createContext(visitorId, attributes)` | `core.create_context(visitor_id, visitor_attributes=attributes)` | snake_case; `visitor_attributes=` kwarg |
+| `context.runExperience(key, opts)` | `context.run_experience(key, attributes=...)` | Returns typed frozen dataclass, not plain dict |
+| `context.runExperiences(opts)` | `context.run_experiences()` | Returns `list[ExperienceResult]` |
+| `context.runFeature(key, opts)` | `context.run_feature(key)` | Returns `FeatureResult \| None` |
+| `context.runFeatures(opts)` | `context.run_features()` | Returns `list[FeatureResult]` |
+| `context.trackConversion(key, data)` | `context.track_conversion(key, revenue=..., conversion_data=...)` | Returns `ConversionResult`; unknown goal is NOT an exception |
+| `context.setDefaultSegments(segments)` | `context.set_segments(segments)` | Takes a dict of segment keys; kept separate from `set_attributes` |
+| `context.runCustomSegments(keys, attrs)` | `context.run_custom_segments(keys, rule_data=...)` | Returns `CustomSegmentsResult` |
+| `core.on(event, handler)` | `core.on(LifecycleEvent.X, handler)` | Typed enum instead of string; handler signature: `(payload, error=None)` |
+| `context.releaseQueues()` | `core.flush()` | Flush is on `Core`, not `Context`; synchronous |
 | `dataRefreshInterval: 300000` (default-on, ms) | `SDKConfig(refresh=RefreshConfig(interval_seconds=300.0))` (opt-in, seconds) | Unit and default differ — see "Background config refresh" below |
-| `'config.updated'` event | `LifecycleEvent.CONFIG_UPDATED` | JS fires after every successful fetch with non-empty data; Python fires only when the snapshot actually differs from the prior one. Hosts that wired `'config.updated'` to a cache-invalidation hook will see fewer (snapshot-changed) signals after migrating |
+| `'config.updated'` event | `LifecycleEvent.CONFIG_UPDATED` | JS fires after every successful fetch with non-empty data; Python fires only when the snapshot actually differs |
 
 ## Initialization
 
@@ -50,14 +49,14 @@ core = Core(
         sdk_key=os.environ["CONVERT_SDK_KEY"],
         environment="production",
     )
-)
+).initialize()
 # core.is_ready is True immediately — init is synchronous
 assert core.is_ready
 ```
 
-Python's `Core.__init__()` is synchronous and blocking. There is no `on_ready()`
+Python's `Core.initialize()` is synchronous and blocking. There is no `on_ready()`
 coroutine because initialization does not use an async event loop. If the config
-fetch fails, `ConfigLoadError` is raised at construction time, not deferred.
+fetch fails, `ConfigLoadError` is raised at `initialize()` time, not deferred.
 
 ## Context creation
 
@@ -75,13 +74,13 @@ const context = core.createContext('visitor-abc123', {
 ```python
 context = core.create_context(
     "visitor-abc123",
-    {"browser": "chrome", "country": "US"},
+    visitor_attributes={"browser": "chrome", "country": "US"},
 )
 ```
 
-The Python `Context` object is reusable across multiple evaluations and mutable
-via `update_visitor_attributes()`. There is no builder pattern; attributes are
-supplied at creation time and updated explicitly.
+The Python `Context` object is reusable across multiple evaluations. Update
+stored attributes with `context.set_attributes(...)` and default segments with
+`context.set_segments(...)` (kept strictly separate).
 
 ## Running experiences
 
@@ -100,13 +99,10 @@ if (result) {
 **Python:**
 
 ```python
-result = context.run_experience(
-    "checkout-flow",
-    location_attributes={"path": "/checkout"},
-)
+result = context.run_experience("checkout-flow")
 
 if result is not None:
-    print(result.variation_key, result.bucket_value)
+    print(result.variation_key, result.variation_id)
 ```
 
 The Python result is a frozen dataclass (`ExperienceResult`) rather than a plain
@@ -129,19 +125,17 @@ if (feature) {
 **Python:**
 
 ```python
-feature = context.run_feature(
-    "checkout-banner",
-    location_attributes={"path": "/checkout"},
-)
+from convert_sdk import FeatureStatus
+
+feature = context.run_feature("checkout-banner")
 
 if feature is not None:
     print(feature.status.value)       # "enabled" or "disabled"
     print(dict(feature.variables))    # type-cast variable dict
 ```
 
-`FeatureStatus` is an enum exposed at `convert_sdk.FeatureStatus`. Compare
-against the enum members (`feature.status == FeatureStatus.ENABLED`) for type
-safety — this is the form the rest of the documentation uses.
+`FeatureStatus` is an enum. Compare against the enum members
+(`feature.status == FeatureStatus.ENABLED`) for type safety.
 
 ## Tracking conversions
 
@@ -159,18 +153,24 @@ context.trackConversion('purchase', {
 **Python:**
 
 ```python
+from convert_sdk import ConversionStatus
+
 result = context.track_conversion(
-    "purchase",
-    conversion_data={
-        "revenue": 49.99,
-        "products_count": 2,
-    },
+    "purchase_completed",
+    revenue=49.99,
+    conversion_data={"products_count": 2},
 )
+# result is always a typed ConversionResult — never raises for missing goal
+if result.status is ConversionStatus.GOAL_NOT_FOUND:
+    print(result.reason)   # "goal_not_found"
 ```
 
-The Python SDK accepts `conversion_data` as a flat `Mapping[str, Any]` rather
-than a list of `{key, value}` objects. The SDK serializes this into the
-`goalData` wire format automatically before POSTing.
+Key differences:
+- `revenue` is a named kwarg (not inside `conversion_data`)
+- `conversion_data` is a flat `Mapping[str, Any]`
+- An unknown goal returns `ConversionResult(status=GOAL_NOT_FOUND)` — it does
+  **not** raise an exception. Use `result.status` or `context.diagnose_goal(key)`
+  to handle missing goals.
 
 ## Segments
 
@@ -184,18 +184,17 @@ const matched = context.runCustomSegments(['segment-key-1'], {});
 **Python:**
 
 ```python
-context.set_default_segments(["segment-premium-eu"])
-matched = context.run_custom_segments(
+context.set_segments({"loyalty_tier": "gold"})
+result = context.run_custom_segments(
     ["segment-premium-eu", "segment-mobile"],
     rule_data={"device": "mobile"},
 )
-# matched: tuple[str, ...] — only the keys whose rules were satisfied
+# result: CustomSegmentsResult
+# result.matched_segment_ids: tuple[str, ...] — only newly matched IDs
 ```
 
-The Python SDK's `set_default_segments()` takes a sequence of segment key strings
-(not a dict of browser/country fields). Visitor attributes for rule matching are
-passed as `visitor_attributes` at context creation time or as `rule_data` in
-`run_custom_segments()`.
+Note: `set_segments` and `set_attributes` are distinct methods for distinct
+state concerns — segments and attributes are kept strictly separate.
 
 ## Lifecycle events
 
@@ -210,17 +209,18 @@ core.on('conversionCreated', (payload) => {
 **Python:**
 
 ```python
-from convert_sdk import LifecycleEvent, LifecycleEventPayload
+from convert_sdk import LifecycleEvent
+from convert_sdk.events import ConversionEventPayload
 
-def on_conversion(payload: LifecycleEventPayload) -> None:
-    print(payload.event.value, payload.details)
+def on_conversion(payload: ConversionEventPayload, error=None) -> None:
+    print(payload.goal_key, payload.visitor_id)
 
-core.on(LifecycleEvent.CONVERSION_CREATED, on_conversion)
+core.on(LifecycleEvent.CONVERSION, on_conversion)
 ```
 
-Python uses a typed `LifecycleEvent` enum (not bare strings). The handler
-receives a `LifecycleEventPayload` dataclass with `.event`, `.details`, and
-`.occurred_at` fields.
+Python uses a typed `LifecycleEvent` enum (not bare strings). Each event type
+carries a **distinct** typed payload dataclass — there is no single generic
+payload type. Handlers always receive `(payload, error=None)`.
 
 ## Queue release
 
@@ -233,13 +233,12 @@ await context.releaseQueues();
 **Python:**
 
 ```python
-flush_result = context.release_queues(reason="end_of_request")
-print(flush_result.delivered_event_count)
+core.flush()   # synchronous; no return value
 ```
 
-Python's `release_queues()` is synchronous. There is no async variant in the
-default transport. See [Extending](Extending) for how to replace the transport
-with an async-capable implementation.
+Flush is on `Core`, not `Context`. Python's `flush()` is synchronous. There is
+no async variant in the default transport. See [Extending](Extending) for how
+to replace the transport.
 
 ## Background config refresh
 
@@ -252,10 +251,9 @@ without reading this section will run on stale config indefinitely.**
 | Config field | `dataRefreshInterval` | `SDKConfig.refresh = RefreshConfig(...)` |
 | Units | milliseconds | seconds |
 | On transient error | Logs and stops rescheduling | Exponential backoff, keeps retrying |
-| On bad upstream payload | Logs the parse failure | Fires `on_terminal_failure`, stops worker |
-| Failure callback | None | `RefreshConfig.on_terminal_failure` |
+| On bad upstream payload | Logs the parse failure | Stops worker, logs terminal failure |
 | Update event | `'config.updated'` fires after every successful fetch | `CONFIG_UPDATED` fires only when the snapshot actually differs |
-| Observability | None on the public surface | `core.refresher_status` |
+| Observability | None on the public surface | `core.current_config` |
 
 **JavaScript:**
 
@@ -273,22 +271,21 @@ core.on('config.updated', () => {
 **Python:**
 
 ```python
-from convert_sdk import Core, SDKConfig, LifecycleEvent
-from convert_sdk.config import RefreshConfig
+import os
+from convert_sdk import Core, SDKConfig, LifecycleEvent, RefreshConfig
 
 core = Core(
     SDKConfig(
         sdk_key=os.environ["CONVERT_SDK_KEY"],
         refresh=RefreshConfig(interval_seconds=300.0),  # 5 minutes, in SECONDS
     )
-)
+).initialize()
 
-core.on(LifecycleEvent.CONFIG_UPDATED, lambda payload: my_cache.invalidate())
+core.on(LifecycleEvent.CONFIG_UPDATED, lambda payload, error=None: my_cache.invalidate())
 ```
 
 The Python SDK also exposes a richer policy surface (`jitter_seconds`,
-`backoff_initial_seconds`, `backoff_factor`, `backoff_max_seconds`,
-`on_terminal_failure`) that the JavaScript SDK does not. See
+`backoff_factor`, `backoff_max_seconds`) that the JavaScript SDK does not. See
 [Initialization § automatic config refresh](Initialization#automatic-config-refresh-opt-in).
 
 ## Deliberate Pythonic differences
@@ -300,7 +297,8 @@ The Python SDK also exposes a richer policy surface (`jitter_seconds`,
 | Async | `Promise` / `await` | synchronous (blocking) | Python SDK is sync-first |
 | Config object | `{sdkKey, environment, ...}` | `SDKConfig(sdk_key=..., environment=...)` | Typed frozen dataclass |
 | Errors | thrown `Error` objects | typed exceptions with `.code` and `.context` | Structured error handling |
-| Segment input | `{browser: 'CH'}` dict | sequence of string keys | Segments are config entities |
+| Goal miss | throws exception | `ConversionResult(status=GOAL_NOT_FOUND)` | Normal misses are results, not exceptions |
+| Event payloads | single generic payload | distinct frozen dataclass per event | Type safety |
 | Diagnostics | console-level debug | `logging` integration | Python stdlib conventions |
 | Extension | subclassing / plugins | Protocol implementations | Structural typing |
 
@@ -313,8 +311,8 @@ select the same variation. This is verified by the parity test suite at
 
 The hash input format is `f"{experience_id}{visitor_id}"` (experience id
 concatenated before visitor id) with MurmurHash3 32-bit seed `9999`. If you
-compute the bucket value manually in JavaScript and compare it to
-`ExperienceResult.bucket_value` in Python, the values will match.
+compute the bucket value manually in JavaScript and compare it to the Python
+SDK's result, the values will match.
 
 ## Future async / framework support
 

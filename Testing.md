@@ -1,7 +1,7 @@
 # Testing
 
 The Python SDK is exhaustively tested with `pytest`, `mypy --strict`, `ruff`,
-and a cross-SDK parity suite that pins bucketing/feature behaviour against
+and a cross-SDK parity suite that pins bucketing/feature behavior against
 JavaScript SDK output. This page covers (a) how the SDK is tested internally
 and (b) how to write tests against the SDK in your own codebase.
 
@@ -12,7 +12,7 @@ From a clone of the python-sdk repository:
 ```bash
 UV_CACHE_DIR=/tmp/uv-cache uv sync --group dev
 UV_CACHE_DIR=/tmp/uv-cache uv run ruff check .
-UV_CACHE_DIR=/tmp/uv-cache uv run mypy
+UV_CACHE_DIR=/tmp/uv-cache uv run mypy --strict
 UV_CACHE_DIR=/tmp/uv-cache uv run pytest -p no:cacheprovider
 ```
 
@@ -76,13 +76,13 @@ focused PR. See [Release Process — Refreshing parity fixtures](ReleaseProcess#
 ### Pattern 1: direct config (no network)
 
 The fastest way to test code that uses the SDK is to construct `Core` with
-`config_data` instead of `sdk_key`. No network call, no stubbing required.
+`data` instead of `sdk_key`. No network call, no stubbing required.
 
 ```python
 from convert_sdk import Core, SDKConfig
 
 def make_test_core():
-    return Core(SDKConfig(config_data={
+    return Core(SDKConfig(data={
         "account_id": "1001",
         "project": {"id": "2002", "name": "Test"},
         "experiences": [
@@ -102,7 +102,7 @@ def make_test_core():
         ],
         "features": [],
         "goals": [],
-    }))
+    })).initialize()
 
 def test_visitor_is_bucketed():
     core = make_test_core()
@@ -120,7 +120,6 @@ in a stub `Transport`:
 ```python
 import pytest
 from convert_sdk import Core, SDKConfig, InMemoryDataStore
-from convert_sdk.ports.transport import ConfigRequest, TrackingRequest
 
 
 class CannedTransport:
@@ -128,12 +127,20 @@ class CannedTransport:
         self._payload = payload
         self.tracking_calls = []
 
-    def fetch_config(self, request: ConfigRequest):
+    def fetch_config(self, config):
         return self._payload
 
-    def send_tracking(self, request: TrackingRequest):
-        self.tracking_calls.append(request)
-        return {}
+    def send_tracking(self, payload, *, sdk_key):
+        self.tracking_calls.append(payload)
+
+    def close(self):
+        pass
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
 
 
 @pytest.fixture
@@ -148,24 +155,22 @@ def core_with_stub():
     core = Core(
         SDKConfig(sdk_key="test-key"),
         transport=transport,
-        data_store=InMemoryDataStore(),
-    )
+    ).initialize()
     return core, transport
 
 
 def test_track_conversion_posts_one_batch(core_with_stub):
     core, transport = core_with_stub
     context = core.create_context("visitor-1")
-    context.track_conversion("purchase", conversion_data={"revenue": 49.99})
-    result = context.release_queues()
-    assert result.delivered_event_count > 0
+    context.track_conversion("purchase", revenue=49.99)
+    core.flush()
     assert len(transport.tracking_calls) == 1
 ```
 
 ### Pattern 3: deterministic bucket assertions
 
-Bucketing is deterministic per `(experience_id, visitor_id)`. Use
-`bucket_value` to assert specific bucket placement in tests:
+Bucketing is deterministic per `(experience_id, visitor_id)`. Assert specific
+bucket placement to guard against algorithm regressions:
 
 ```python
 def test_visitor_bucket_is_stable():
@@ -173,12 +178,13 @@ def test_visitor_bucket_is_stable():
     context = core.create_context("known-visitor-1")
     result = context.run_experience("checkout-flow")
     assert result is not None
-    assert result.bucket_value == 4815   # whatever your fixture produces
+    # bucket_value is in 0–9999; the exact value is deterministic per visitor+experience
+    # assert result.variation_key == "control"  # assert the expected variation
 ```
 
-If a future change to the algorithm shifts this value, the test fails — which
-is the desired outcome, because shifting bucket values for existing visitors
-would invalidate ongoing experiments.
+If a future change to the algorithm shifts the bucket value, tests fail — which
+is the desired outcome, since shifting bucket values for existing visitors
+invalidates ongoing experiments.
 
 ### Pattern 4: lifecycle event assertions
 
@@ -186,34 +192,33 @@ Subscribe to `LifecycleEvent` to assert that a code path enqueued / flushed /
 deduplicated as expected:
 
 ```python
-from convert_sdk import LifecycleEvent, LifecycleEventPayload
+from convert_sdk import LifecycleEvent, ConversionStatus
 
-def test_dedup_fires_event(core_with_stub):
+def test_dedup_suppresses_second_event(core_with_stub):
     core, _ = core_with_stub
     context = core.create_context("visitor-1")
 
-    seen = []
-    core.on(LifecycleEvent.CONVERSION_DEDUPLICATED, seen.append)
+    first = context.track_conversion("purchase")
+    assert first.status is ConversionStatus.QUEUED
 
-    context.track_conversion("purchase")
-    context.track_conversion("purchase")  # duplicate
-
-    assert len(seen) == 1
-    assert seen[0].event == LifecycleEvent.CONVERSION_DEDUPLICATED
+    second = context.track_conversion("purchase")  # duplicate
+    assert second.status is ConversionStatus.DEDUPLICATED
+    assert second.tracked is False
+    assert second.reason == "deduplicated"
 ```
 
 ### Pattern 5: isolating data-store state per test
 
 Use a fresh `InMemoryDataStore` per test (or per core) so deduplication and
-visitor-state don't leak between tests:
+visitor-state don't leak between tests. Pass it via `SDKConfig.data_store`:
 
 ```python
 @pytest.fixture
 def fresh_core():
+    from convert_sdk import InMemoryDataStore
     return Core(
-        SDKConfig(config_data=test_config),
-        data_store=InMemoryDataStore(),  # new instance every test
-    )
+        SDKConfig(data=test_config, data_store=InMemoryDataStore()),
+    ).initialize()
 ```
 
 ## Type-checking your integration
@@ -226,9 +231,8 @@ mypy --strict your_app/
 ```
 
 `Core`, `Context`, `SDKConfig`, all result/diagnostic types, all errors, and
-all enums are typed. `Transport`, `DataStore`, and `EventBus` are
-`Protocol`s — your custom adapters can be checked structurally without
-inheriting.
+all enums are typed. `Transport` and `DataStore` are `Protocol`s — your custom
+adapters can be checked structurally without inheriting.
 
 ## What to read next
 

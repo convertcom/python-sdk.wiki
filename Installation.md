@@ -8,7 +8,7 @@ as `convert_sdk`.
 | Requirement | Version |
 |-------------|---------|
 | Python | `>=3.9` |
-| `httpx` (default transport) | `>=0.28,<0.29` |
+| `httpx` (default transport) | `>=0.28,<1.0` |
 | Operating system | Any platform CPython runs on (Linux, macOS, Windows) |
 
 The SDK has **no Django, Flask, FastAPI, or JavaScript runtime dependency** in
@@ -57,46 +57,52 @@ The public API is exposed at the top-level `convert_sdk` package:
 ```python
 from convert_sdk import (
     Core,
-    SDKConfig,
-    TrackingConfig,
-    TransportConfig,
     Context,
+    SDKConfig,
+    TransportConfig,
+    RefreshConfig,
     # result types
     ExperienceResult,
     FeatureResult,
     FeatureStatus,
     ConversionResult,
-    ConversionEvent,
-    TrackingFlushResult,
+    ConversionStatus,
+    CustomSegmentsResult,
     # diagnostic types
+    DiagnosticReason,
     ExperienceDiagnostic,
     FeatureDiagnostic,
     GoalDiagnostic,
     EntityDiagnostic,
     # lifecycle events
     LifecycleEvent,
-    LifecycleEventPayload,
     # ports (Protocols)
-    Transport,
     DataStore,
-    EventBus,
     # default adapters
     InMemoryDataStore,
     # errors
     ConvertSDKError,
-    InitializationError,
-    ConfigValidationError,
+    ConfigError,
+    InvalidConfigError,
     ConfigLoadError,
-    TrackingError,
-    GoalNotFoundError,
-    ConversionDataError,
+    TransportError,
     TrackingDeliveryError,
 )
 ```
 
-`RefreshConfig` lives at `convert_sdk.config.RefreshConfig` and `RefresherStatus`
-at `convert_sdk.RefresherStatus`. See [Type Hints](TypeHints) for the full type
-reference.
+Types that are not top-level exports but are stable for direct import:
+
+```python
+# Lifecycle event payloads (distinct frozen dataclasses, not a single generic payload)
+from convert_sdk.events import ConversionEventPayload, QueueReleasedPayload
+
+# Tracking programmer-misuse errors (not top-level exports)
+from convert_sdk.errors import TrackingError, ConversionDataError
+
+# Transport and EventBus ports (not top-level exports)
+from convert_sdk.ports.transport import Transport
+from convert_sdk.ports.event_bus import EventBus, EventHandler
+```
 
 ## Verifying the install
 
@@ -124,7 +130,7 @@ pip install --pre convert-python-sdk
 If you cannot use `httpx` (corporate proxy, mTLS, async runtime), implement the
 `Transport` Protocol with your own client and pass it to `Core`. The SDK has
 **no hard dependency on httpx at evaluation time** — the dependency is only
-used by the bundled `HttpxTransport` adapter. See
+used by the bundled `httpx`-backed transport adapter. See
 [Extending — Substituting the transport](Extending#substituting-the-transport).
 
 ## Next Steps

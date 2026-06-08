@@ -25,7 +25,7 @@
     "slug": "python-configuration",
     "category_uri": "sdk-python",
     "position": 3,
-    "excerpt": "Field-by-field reference for SDKConfig, TransportConfig, TrackingConfig, RefreshConfig"
+    "excerpt": "Field-by-field reference for SDKConfig, TransportConfig, RefreshConfig"
   },
   "TypeHints.md": {
     "title": "Type Hints",
