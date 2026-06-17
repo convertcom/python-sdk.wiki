@@ -122,7 +122,7 @@ transport = TransportConfig(
 
 | Field | Type | Default | Purpose |
 |-------|------|---------|---------|
-| `base_url` | `str` | `"https://cdn-4.convertexperiments.com"` | HTTPS base URL of the config-serving endpoint. The transport appends `/config/{sdkKey}` to form the full config route. Must use the `https` scheme — a non-HTTPS URL raises `TransportError` at construction, before any network I/O (NFR8: TLS-only transport). |
+| `base_url` | `str` | `"https://cdn-4.convertexperiments.com"` | HTTPS base URL of the config-serving endpoint. The transport appends `/api/v1/config/{sdkKey}` to form the full config route. Must use the `https` scheme — a non-HTTPS URL raises `TransportError` at construction, before any network I/O (NFR8: TLS-only transport). |
 | `timeout` | `float` | `10.0` | Per-request timeout in seconds, applied to both config-fetch and tracking delivery. |
 | `auth_secret` | `str \| None` | `None` | Optional bearer secret sent as an `Authorization: Bearer <secret>` header on config-fetch and tracking requests. Never logged. |
 | `headers` | `Mapping[str, str]` | `{}` | Optional extra headers appended to every config-fetch request. |

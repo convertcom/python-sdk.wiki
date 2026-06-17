@@ -428,7 +428,7 @@ Comparing with `is` works because `DiagnosticReason` is a `str` enum.
 
 The SDK's own integration tests at `tests/integration/` use
 [respx](https://lundberg.github.io/respx/) for route-level HTTPS mocking of
-the config fetch (`GET /config/{sdkKey}`) and tracking delivery
+the config fetch (`GET /api/v1/config/{sdkKey}`) and tracking delivery
 (`POST /track/{sdkKey}`) endpoints. This is the approach to adopt when you
 need to test a full delivery pipeline against a near-real transport without
 touching the network.
@@ -469,7 +469,7 @@ def mock_tracking(respx_router):
 
 @pytest.fixture
 def sdk(respx_router, mock_tracking):
-    respx_router.get(f"/config/{SDK_KEY}").mock(
+    respx_router.get(f"/api/v1/config/{SDK_KEY}").mock(
         return_value=httpx.Response(200, json=MINIMAL_CONFIG)
     )
     transport = HttpxTransport(TransportConfig(base_url=MOCK_BASE_URL))

@@ -286,7 +286,7 @@ core.on(LifecycleEvent.CONFIG_UPDATED, lambda payload, error=None: my_cache.inva
 
 ## Behavioral equivalence
 
-The bucketing algorithm is **byte-identical** between the two SDKs. For the same `(visitor_id, experience_id)` pair, both compute the same MurmurHash3-32 bucket value (seed `9999`, UTF-16 code-unit processing) and select the same variation. This equivalence is verified by the parity test suite at `tests/parity/` in the Python SDK repository — those fixtures are the release-blocking cross-SDK contract.
+The bucketing algorithm is **byte-identical** between the two SDKs. For the same `(visitor_id, experience_id)` pair, both compute the same MurmurHash3-32 bucket value (seed `9999`) and select the same variation. Both SDKs encode the input string to **UTF-8 bytes** before hashing — the JavaScript SDK via `new TextEncoder().encode()`, the Python SDK via `str.encode("utf-8")` — so hashing is byte-exact across all non-ASCII visitor IDs too. This equivalence is verified by the parity test suite at `tests/parity/` in the Python SDK repository — those fixtures are the release-blocking cross-SDK contract.
 
 The cross-SDK `DiagnosticReason` vocabulary is also shared, so a Python diagnostic reason correlates directly with a JavaScript one. See [Diagnostics](Diagnostics).
 

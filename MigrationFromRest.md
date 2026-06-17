@@ -6,7 +6,7 @@ If you integrate with Convert today by calling the HTTP endpoints directly — f
 
 | Concern | Raw REST today | SDK equivalent |
 |---------|----------------|----------------|
-| Config fetch | `GET /config/{sdk_key}` on startup or per-request | `Core(SDKConfig(sdk_key=...)).initialize()` — fetches and snapshots config once |
+| Config fetch | `GET /api/v1/config/{sdk_key}` on startup or per-request | `Core(SDKConfig(sdk_key=...)).initialize()` — fetches and snapshots config once |
 | Bucketing | Hand-rolled MurmurHash3 + allocation walk | `context.run_experience(key)` — deterministic, in-process, no network |
 | Audience rule evaluation | Deferred to the platform or skipped | Local evaluation against the config snapshot per call |
 | Conversion POST | Manual JSON construction + one `POST` per event | `context.track_conversion(goal_key, ...)` then `core.flush()` |
@@ -26,7 +26,7 @@ import httpx
 
 sdk_key = os.environ["CONVERT_SDK_KEY"]
 response = httpx.get(
-    f"https://cdn-4.convertexperiments.com/config/{sdk_key}",
+    f"https://cdn-4.convertexperiments.com/api/v1/config/{sdk_key}",
     headers={"Accept": "application/json"},
 )
 response.raise_for_status()
@@ -98,7 +98,7 @@ if result is not None:
     variation_key = result.variation_key
 ```
 
-The SDK ships a pure-Python MurmurHash3-32 implementation that processes input over UTF-16 code units with seed `9999` — byte-identical to the JavaScript SDK and the PHP SDK. No third-party hashing library is required or used.
+The SDK ships a pure-Python MurmurHash3-32 implementation that encodes the input string to **UTF-8 bytes** before hashing (seed `9999`) — byte-identical to the JavaScript SDK (which uses `new TextEncoder().encode()`) and the PHP SDK (which uses `unpack('C*')`). No third-party hashing library is required or used.
 
 To inspect the internal bucket value (e.g. for debugging or audit), use the `diagnose_experience` surface rather than the public result:
 
@@ -137,10 +137,16 @@ payload = {
     ],
 }
 sdk_key = os.environ["CONVERT_SDK_KEY"]
+project_id = project_config["project"]["id"]
 httpx.post(
-    f"https://metrics.convertexperiments.com/v1/track/{sdk_key}",
+    f"https://{project_id}.metrics.convertexperiments.com/v1/track/{sdk_key}",
     json=payload,
-    headers={"Content-Type": "application/json"},
+    headers={
+        "Content-Type": "application/json",
+        # Required: the metrics endpoint bot filter uses this UA to identify
+        # Convert SDK traffic and avoid silently discarding events.
+        "User-Agent": "ConvertAgent/1.0",
+    },
 )
 ```
 
