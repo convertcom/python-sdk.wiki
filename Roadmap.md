@@ -30,7 +30,7 @@ A framework-agnostic, sync-first SDK for backend Python 3.9+ services. Everythin
 | Lifecycle events via `Core.on(LifecycleEvent.X, handler)` | shipped | [Code Examples](CodeExamples) |
 | Maintainer release workflow (CI matrix, OIDC publish, towncrier) | shipped | [Release Process](ReleaseProcess) |
 
-The bucketing algorithm is a pure-Python MurmurHash3-32 implementation — no third-party hashing dependency. It is byte-identical to the JavaScript SDK (seed `9999`, UTF-16 code-unit processing) and enforced by shared cross-SDK parity fixtures. See [Bucketing Algorithm](bucketing-algorithm).
+The bucketing algorithm is a pure-Python MurmurHash3-32 implementation — no third-party hashing dependency. It is byte-identical to the JavaScript SDK (seed `9999`, UTF-8 byte encoding via `value.encode("utf-8")`) and enforced by shared cross-SDK parity fixtures. See [Bucketing Algorithm](bucketing-algorithm).
 
 ---
 

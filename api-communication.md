@@ -47,7 +47,7 @@ Let's look at the two main tasks: fetching data and sending tracking.
 **1. Fetching Configuration (`getConfig`)**
 
 *   When `Core` calls `apiManager.getConfig()`, the `ApiManager` prepares and sends an HTTP GET request.
-*   **Target:** It sends the request to the Convert configuration endpoint URL. The URL includes identifiers such as the `sdkKey` or `accountId`/`projectId` (e.g., `https://cdn.convert.com/config/YOUR_SDK_KEY` or `https://cdn-4.convertexperiments.com/api/v1/config/{accountId}/{projectId}`).
+*   **Target:** It sends the request to the Convert configuration CDN. The default base URL is `https://cdn-4.convertexperiments.com` and the transport appends the route `/api/v1/config/{sdkKey}`, forming `https://cdn-4.convertexperiments.com/api/v1/config/{sdkKey}`. The `/api/v1` prefix is required (a bare `/config/{sdkKey}` route returns 404).
 *   **Response:** The Convert server responds with a large JSON object containing all the details about your project (experiences, features, audiences, goals, etc.).
 *   **Result:** The `ApiManager` receives this JSON data and passes it back to the `Core`, which then gives it to the [DataManager](data-management) for storage.
 
@@ -59,7 +59,7 @@ sequenceDiagram
 
     Core->>+ApiMgr: getConfig()
     Note over ApiMgr: Prepare HTTP GET request for config endpoint
-    ApiMgr->>+ConvertAPI: GET /config/{identifier}
+    ApiMgr->>+ConvertAPI: GET /api/v1/config/{sdkKey}
     ConvertAPI-->>-ApiMgr: Respond with Project JSON data
     ApiMgr-->>-Core: Return Project JSON data
 ```
@@ -78,7 +78,7 @@ This is a bit more complex because of the batching mechanism.
     *   It copies the current contents of the queue.
     *   It resets the internal queue so new events can be collected.
     *   It packages the copied events into a payload suitable for the Convert tracking API.
-    *   It sends this payload as an HTTP POST request to the Convert tracking endpoint URL (like `https://track.convert.com/track/YOUR_SDK_KEY`).
+    *   It sends this payload as an HTTP POST request to the **metrics tracking endpoint** — a separate host from the config CDN. The default base URL template is `https://[project_id].metrics.convertexperiments.com/v1`, where `[project_id]` is substituted with the real project id, and the transport appends `/track/{sdkKey}` — forming e.g. `https://10035569.metrics.convertexperiments.com/v1/track/{sdkKey}`. Every tracking POST also sets the header `User-Agent: ConvertAgent/1.0` so the metrics endpoint's bot filter recognises it as first-party SDK traffic. (Tracking must NOT go to the config CDN — the CDN returns 403 for tracking POSTs.)
 
 ```mermaid
 sequenceDiagram
@@ -96,7 +96,7 @@ sequenceDiagram
         ApiMgr->>ApiMgr: releaseQueue() triggered
         Note over ApiMgr: Copy queue items. Reset queue.
         Note over ApiMgr: Prepare HTTP POST payload with queued events.
-        ApiMgr->>+ConvertAPI: POST /track/{identifier} (payload)
+        ApiMgr->>+ConvertAPI: POST /v1/track/{sdkKey} (UA: ConvertAgent/1.0, payload)
         ConvertAPI-->>-ApiMgr: Acknowledge receipt (e.g., HTTP 200 OK)
         ApiMgr-->>ApiMgr: Handle response (log success/error)
     end

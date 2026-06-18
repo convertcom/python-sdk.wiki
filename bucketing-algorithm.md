@@ -31,7 +31,7 @@ Just like the Sorting Hat takes a student and decides which house they belong to
 
 The key here is **determinism**. Because the hashing calculation is consistent, the same visitor ID will always land in the same bucket (variation) for a given experiment, ensuring they see the same experience across different visits or sessions.
 
-**Cross-SDK determinism:** All Convert Fullstack SDKs use the same hashing algorithm (MurmurHash3) with the same seed and scaling logic. A visitor bucketed into Variation B by the JavaScript SDK will also be bucketed into Variation B by the PHP SDK for the same experience.
+**Cross-SDK determinism:** All Convert Fullstack SDKs use the same hashing algorithm (MurmurHash3-32, seed `9999`) with the same scaling logic. A visitor bucketed into Variation B by the JavaScript SDK will also be bucketed into Variation B by the PHP and Python SDKs for the same experience. Parity holds for non-ASCII visitor IDs because every SDK hashes the **UTF-8 byte encoding** of the input — the Python SDK via `value.encode("utf-8")`, the JavaScript SDK via `new TextEncoder().encode()`, and the PHP SDK via UTF-8 bytes — so the byte sequence fed to the hash is identical across languages.
 
 ## How it's Used (Internally)
 

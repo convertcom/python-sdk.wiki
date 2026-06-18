@@ -198,9 +198,11 @@ bucket = get_bucket_value_for_visitor(
 print("bucket_value:", bucket)   # compare to JavaScript SDK output
 ```
 
-The pure-Python MurmurHash3-32 implementation uses seed `9999` and processes
-input over UTF-16 code units to maintain byte-exact parity with the JavaScript
-and PHP SDKs.
+The pure-Python MurmurHash3-32 implementation uses seed `9999` and hashes the
+**UTF-8 byte encoding** of the input (`value.encode("utf-8")`, matching the
+JavaScript SDK's `new TextEncoder().encode()` and the PHP SDK's UTF-8 bytes) to
+maintain byte-exact parity with the JavaScript and PHP SDKs — including for
+non-ASCII visitor IDs.
 
 ---
 
