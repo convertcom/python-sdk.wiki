@@ -1,28 +1,76 @@
 # Release Process
 
-Maintainer-facing reference for cutting a `convert-python-sdk` release. The release pipeline is fully **tag-driven**: pushing a `v<X.Y.Z>` tag to `main` triggers the GitHub Actions workflow that re-runs the full CI gate, compiles the changelog, builds the distributions, publishes to PyPI via OIDC Trusted Publishing, and creates a GitHub Release. No long-lived PyPI tokens are stored anywhere.
+Maintainer-facing reference for cutting a `convert-python-sdk` release. The release pipeline is **commit-driven and zero-touch** (mirroring the ratified Convert SDK release standard set by `ruby-sdk`): merge a PR with a Conventional-Commit title to `main`, and once the `CI` workflow succeeds, `semantic-release` computes the next version from the commit history, builds the distributions carrying that version, publishes to PyPI via OIDC Trusted Publishing, and — **only after a successful upload** — pushes the `vX.Y.Z` tag and creates a GitHub Release whose notes **are** the changelog. There is no manual version bump, no committed `CHANGELOG.md`, and no long-lived PyPI token stored anywhere. **No commit is ever pushed to `main` by the release.**
 
 Distribution name on PyPI: **`convert-python-sdk`**  
 Import package: **`convert_sdk`**  
-Version single-sourced from: `src/convert_sdk/version.py`
+Version: computed by `semantic-release` and stamped into `src/convert_sdk/version.py` at build time (uncommitted). The committed value is the `0.0.0` dev placeholder.
+
+The authoritative in-repo doc is [`RELEASE.md`](https://github.com/convertcom/python-sdk/blob/main/RELEASE.md) at the repo root; this wiki page mirrors it.
 
 ## At a glance
 
-1. Land all feature work on `main` — each PR must carry a `changes/` changelog fragment.
-2. Bump `__version__` in `src/convert_sdk/version.py`.
-3. Validate all gates locally: `uv run python scripts/verify_release.py --version X.Y.Z`.
-4. Open the version-bump PR, get CI green, and merge to `main`.
-5. Tag the merge commit `vX.Y.Z` and push the tag.
-6. The release workflow publishes to PyPI (OIDC) and creates a GitHub Release.
+1. Land feature work on `main` via PRs whose **title** is a valid Conventional Commit (`feat: …`, `fix: …`, `refactor: …`, etc.). The repo squash-merges, so the PR title becomes the commit subject `semantic-release` analyzes.
+2. Optionally preview locally: `yarn release:dry-run` (prints the computed version + notes without publishing).
+3. Merge to `main`. The `CI` workflow runs.
+4. On `CI` success, `release.yml` fires via `workflow_run`: it computes the version, builds, publishes to PyPI (OIDC), then tags + creates the GitHub Release.
+
+There is **no** manual version bump and **no** tag push by a human.
+
+---
+
+## Release chain overview
+
+```
+PR (Conventional-Commit title) ──squash-merge──▶ main
+        │
+        ▼
+   CI workflow ("CI")  ── on success (push event) ──▶  Release workflow (workflow_run)
+                                                            │
+   ┌────────────────────────────────────────────────────────┘
+   ▼
+ prepare       : semantic-release --dry-run computes the next version + notes;
+                 stamps version.py (uncommitted); `uv build` → wheel + sdist artifact
+   │
+   ▼
+ publish-pypi  : pypa/gh-action-pypi-publish uploads to PyPI via OIDC (environment: pypi)
+   │            (publish-before-release — if this fails, the release job is skipped)
+   ▼
+ release       : @semantic-release/github pushes the vX.Y.Z tag + creates the GitHub Release
+                 (notes = generated changelog). Runs LAST, after a successful upload.
+```
+
+Key guarantees:
+- **Tag-only** — `semantic-release` pushes only the `vX.Y.Z` tag; nothing is committed back to `main` (no `@semantic-release/git`, no committed changelog).
+- **Publish-before-release** — the `release` job `needs: [prepare, publish-pypi]`, so a failed PyPI upload skips tagging and the Release; the next qualifying merge retries the same version.
+- **Fork-PR safeguard** — the release jobs are guarded by `github.event.workflow_run.event == 'push'`, so a fork PR's CI run can never trigger a release. **Do not remove this guard.**
+- **Workflow-name coupling (load-bearing)** — `release.yml`'s `workflow_run.workflows` is `['CI']`, which must match `ci.yml`'s `name: CI` exactly. Renaming either side silently breaks releases.
+
+---
+
+## Versioning & Conventional-Commit map
+
+Version impact is decided by `@semantic-release/commit-analyzer` (`conventionalcommits` preset). Only `feat:`, `fix:`, and `BREAKING CHANGE` bump the version; everything else is a no-release (though some types are still shown in the notes when a release is triggered by one of those three). Tag format is `v${version}`.
+
+| Commit type | Release impact | In release notes |
+|---|---|---|
+| `fix:` | patch | Yes (Bug Fixes) |
+| `feat:` | minor | Yes (Features) |
+| `refactor:` | **no release** | Yes (Refactoring) — shown only |
+| `BREAKING CHANGE:` footer / `!` marker | **major** | Yes |
+| `chore:`, `docs:`, `ci:`, `test:`, `style:`, `perf:` | no release | No (hidden) |
+
+A merge whose commits are all no-release types runs the workflow, determines no release is due, and publishes nothing — that is expected and not an error.
 
 ---
 
 ## CI quality gates
 
-`.github/workflows/ci.yml` runs on every PR and every push to `main`. The release workflow reuses `ci.yml` verbatim as the release gate — all jobs must pass before anything is published.
+`.github/workflows/ci.yml` (workflow `name: CI`) runs on every PR and every push to `main`. The `CI` workflow's **success on `main`** is what triggers the release via `workflow_run` — all jobs must pass before anything is published.
 
 | Gate | Tool | Threshold / rule |
 |------|------|------------------|
+| PR title | `pr-title` (Conventional Commits grep, PRs only) | PR title not matching `^(feat\|fix\|docs\|test\|refactor\|perf\|build\|ci\|chore)(\(.+\))?!?: .+` fails CI |
 | Lint | Ruff (`E/W/F/B/SIM/RUF`, line-length 100) | Any finding on `src/`, `tests/`, `scripts/` blocks merge |
 | Type-check | mypy `--strict` on `src/convert_sdk` | Any error blocks merge |
 | Tests | pytest, **15-cell matrix** (Python 3.9–3.13 × ubuntu / macos / windows) | Any failing cell blocks merge |
@@ -30,22 +78,18 @@ Version single-sourced from: `src/convert_sdk/version.py`
 | Coverage (evaluation) | coverage report | `evaluation/` modules ≥ **95%** — fails, not warns |
 | Parity | pytest `tests/parity/` | 100% pass — **release-blocking** (see below) |
 | Dependency bounds | uv lower + upper | Both edges must pass (see below) |
-| Changelog fragment | towncrier `check` (PRs only) | PR touching the package without a fragment fails CI |
 | Build | `uv build` | Wheel + sdist must build cleanly |
 
 Note: pytest is pinned to `8.4.x` in `pyproject.toml` because pytest 9 drops Python 3.9 support, which is the lower edge of the CI matrix.
 
-Reproduce all gates locally in one shot:
+Reproduce the local gates in one shot:
 
 ```bash
 uv sync --group dev
-uv run python scripts/verify_release.py --version 0.1.0
-
-# Skip the slow build step while iterating:
-uv run python scripts/verify_release.py --version 0.1.0 --skip-build
+uv run python scripts/verify_release.py
 ```
 
-`verify_release.py` exits non-zero if any gate fails and prints a per-gate PASS/FAIL summary. It is the maintainer's local mirror of CI.
+`verify_release.py` exits non-zero if any gate fails and prints a per-gate PASS/FAIL summary. It is the maintainer's local mirror of CI (Ruff, mypy, pytest + coverage floors, evaluation coverage, parity, `uv build`).
 
 ---
 
@@ -86,7 +130,7 @@ Parity fixtures are checked in so CI does not require a Node.js runtime. Regener
 
 5. If a parity-critical field diverged, fix the **Python implementation** (never the fixture) until the suite is green.
 
-6. Add a `changes/` fragment recording the JS SDK commit the vectors came from, and open a PR. CI re-runs the parity gate on the PR.
+6. Open a PR with a `fix:`/`feat:` title describing the JS-contract change. CI re-runs the parity gate on the PR.
 
 ---
 
@@ -101,86 +145,46 @@ The `bounds-check` CI job verifies both edges:
 - **Lower bound** — installs `httpx==0.28.0` (from the override file) on Python 3.9 and runs the unit + integration suite. This is where age-related breakage surfaces first.
 - **Upper bound** — resolves the newest compatible versions on Python 3.13 and runs the same suite.
 
-**Widening the bounds is a deliberate maintainer action**, not an opportunistic one. When a new `httpx` version needs support: confirm the upstream changelog for breaking changes, update the range in `pyproject.toml` and the pin in `ci/lower-bounds-overrides.txt`, add a `changes/` fragment, and let the bounds-check job validate both edges.
+**Widening the bounds is a deliberate maintainer action**, not an opportunistic one. When a new `httpx` version needs support: confirm the upstream changelog for breaking changes, update the range in `pyproject.toml` and the pin in `ci/lower-bounds-overrides.txt`, and open a PR with a `chore:`/`build:` title. The bounds-check job validates both edges.
 
 ---
 
-## Changelog discipline (towncrier)
+## Changelog
 
-The changelog is compiled by [towncrier](https://towncrier.readthedocs.io/) from news fragments under `changes/`. **Never hand-edit `CHANGELOG.md`.**
+There is **no committed changelog file** and **no towncrier**. The changelog is generated at release time by `@semantic-release/release-notes-generator` from the Conventional-Commit history since the previous tag, and published **as** the GitHub Release notes. The `Changelog` project URL on PyPI points at <https://github.com/convertcom/python-sdk/releases>.
 
-Every PR with user-visible impact must add a fragment. This project uses PR-number-less **orphan** fragments named `+story-{N}-{slug}.{type}.md` (e.g. `+story-5-2-auto-config-refresh.feature.md`). Fragment types:
-
-| Type | Use for |
-|------|---------|
-| `feature` | New user-facing capability |
-| `bugfix` | Bug fix |
-| `breaking` | Breaking change |
-| `deprecation` | Deprecation notice |
-| `internal` | CI, refactoring, dependency bumps, test-only changes |
-
-Internal-only PRs (refactors, CI changes, dependency bumps without behavior changes) should still add a `changes/+…internal.md` fragment to keep the missing-fragment CI gate green.
-
-Fragments are compiled into `CHANGELOG.md` **only at release time** by the release workflow — never on a feature branch, as that causes merge conflicts.
-
-Preview the unreleased changelog without consuming fragments:
-
-```bash
-uv run towncrier build --draft --version X.Y.Z
-```
+To preview what the next release would contain, run a dry run (see below).
 
 ---
 
-## Cutting a release
+## Dry run
 
-### Step-by-step
-
-**1. Bump the version.**
-
-Edit `src/convert_sdk/version.py`:
-
-```python
-__version__ = "0.2.0"
-```
-
-This is the single source of truth. `pyproject.toml` declares `dynamic = ["version"]` and reads from this file via `hatchling`.
-
-**2. Validate locally.**
+Preview the computed version and rendered notes without publishing, tagging, or creating a Release:
 
 ```bash
-uv sync --group dev
-uv run python scripts/verify_release.py --version 0.2.0
+corepack enable
+yarn install --immutable
+yarn release:dry-run
 ```
 
-All gates must pass before opening a PR.
+Run off `main` (e.g. on a feature branch), `semantic-release` prints a message like *"This test run was triggered on the branch `<branch>`, while semantic-release is configured to only publish from main, therefore a new version won't be published."* — that message is **expected** off `main` and is not a failure.
 
-**3. Open the version-bump PR, get CI green, and merge to `main`.**
+If you see `Cannot find module '<preset>'`, confirm `.yarnrc.yml` contains `nodeLinker: node-modules` (the dynamic preset import must be able to walk `node_modules/`).
 
-**4. Tag and push.**
+---
 
-```bash
-git checkout main
-git pull
-git tag v0.2.0
-git push origin v0.2.0
-```
+## Triggering a release
 
-The `v*` tag push is the **only** trigger for the release workflow.
+There is no manual step beyond merging:
 
-**5. The release workflow** (`.github/workflows/release.yml`) then:
-- reuses `ci.yml` as the full gate (lint, type-check, 15-cell matrix, bounds-check, parity, build),
-- verifies the tag matches `__version__` in `version.py`,
-- compiles the changelog with `towncrier build --yes --version X.Y.Z`,
-- extracts the current-version section with `scripts/extract_release_notes.py`,
-- builds the wheel + sdist with `uv build`,
-- publishes to PyPI via OIDC Trusted Publishing,
-- creates a GitHub Release with the compiled changelog and attached distributions.
+1. Open a PR whose **title** is a valid Conventional Commit. For a releasable change use `feat:` (minor), `fix:` (patch), or include a `BREAKING CHANGE:` footer / `!` marker (major).
+2. Get CI green and squash-merge to `main`. The PR title becomes the commit subject.
+3. On the resulting `CI` success, `release.yml` fires automatically: compute version → build → publish to PyPI (OIDC) → push tag + create GitHub Release.
+4. Verify the artifact on [PyPI](https://pypi.org/project/convert-python-sdk/) and the [GitHub Releases](https://github.com/convertcom/python-sdk/releases) page.
 
-**6. Verify the artifact** on [PyPI](https://pypi.org/project/convert-python-sdk/) and the GitHub Releases page.
+### First release
 
-### Pre-release tags
-
-Tags matching `vX.Y.Z(a|b|rc|dev|alpha|beta)N` (e.g. `v0.2.0rc1`) publish to PyPI and are marked as prereleases on the GitHub Release. Use these to validate the full publish flow before a stable release.
+The first release is produced automatically. With no prior `v*` tag, `semantic-release` emits **`v1.0.0`** (its fixed first-release default — same as `ruby-sdk`). The committed `version.py` ships `0.0.0`; the build stamps the real version. **Never hand-create tags.** If a `0.x` series is desired instead, a maintainer pre-creates the initial tag before the first qualifying merge; absent that, the first release is `1.0.0`.
 
 ---
 
@@ -199,9 +203,24 @@ PyPI publishing uses **OIDC Trusted Publishing**. There are no long-lived PyPI t
    | Workflow filename | `release.yml` |
    | Environment name | `pypi` |
 
-4. Save. The `publish-pypi` job's `environment: pypi` and `id-token: write` permission satisfy the OIDC exchange on the next `v*` tag.
+4. Save. The `publish-pypi` job's `environment: pypi` and `id-token: write` permission satisfy the OIDC exchange on the next qualifying merge.
+
+**The `pypi` GitHub Environment must have no required reviewers and no wait timer.** The entire `publish-pypi` job runs in that environment for the OIDC subject claim; a required reviewer or wait timer would block the publish (and therefore the release) indefinitely.
 
 If the publisher entry is misconfigured, the publish step fails with an OIDC 403 error — re-check all four fields above against the live repository values.
+
+### Branch protection — required checks
+
+Configure the `main` branch protection to require these checks (names must match the job names): `PR title (Conventional Commits)`, `Ruff lint`, `mypy --strict`, the 15-cell `test (...)` matrix, `bounds-check (lower)` / `bounds-check (upper)`, and `build (...)`.
+
+---
+
+## Rollback
+
+PyPI does not allow replacing or overwriting an already-published version. To recover from a bad release:
+
+- **Ship a forward fix.** Merge a `fix:` PR; the pipeline publishes the next patch version.
+- **Yank** the bad version on PyPI if it must not be installed by new resolutions. PyPI has no public CLI equivalent of `gem yank` — yank via the PyPI project **web UI** (project → *Manage* → *Releases* → the version → *Options* → *Yank*) or the PyPI API. Yanking leaves the file available for pinned installs but excludes it from new resolutions.
 
 ---
 
@@ -209,13 +228,17 @@ If the publisher entry is misconfigured, the publish step fails with an OIDC 403
 
 | Symptom | Likely cause | Fix |
 |---------|--------------|-----|
-| `tag (X) does not match package version (Y)` | Forgot to bump `version.py` | Bump `__version__`, delete the incorrect tag, re-tag |
-| OIDC 403 on publish | Trusted Publisher entry misconfigured | Verify owner / repo / workflow / environment on pypi.org |
-| `towncrier check` fails on PR | Missing `changes/` fragment | Add a `+…{type}.md` fragment |
+| Release workflow didn't run | CI didn't succeed on `main`, or the run wasn't a `push` event | Check the `CI` run on `main`; the release only fires on a successful push-triggered CI run |
+| Release ran but published nothing | Only no-release commit types (`chore`/`docs`/`ci`/`test`/`style`/`perf`/`refactor`) since the last tag | Expected — merge a `feat:`/`fix:`/`BREAKING` change to cut a release |
+| OIDC 403 on publish | Trusted Publisher entry misconfigured | Verify owner / repo / workflow / environment on pypi.org match exactly |
+| Publish job hangs / never starts | `pypi` Environment has a required reviewer or wait timer | Remove all required reviewers and wait timers from the `pypi` environment |
+| GitHub Release / tag missing after a successful publish | The `release` job failed (e.g. `prepareCmd` stamp) | Re-check the `release` job logs; the version is already on PyPI, so ship a forward `fix:` to advance |
+| `yarn release:dry-run` says "not triggered in a known release branch" | Running off `main` | Expected off `main` — this is informational, not an error |
+| `Cannot find module '<preset>'` | `.yarnrc.yml` linker wrong | Ensure `.yarnrc.yml` is `nodeLinker: node-modules` |
 | Project coverage < 85% | New code without tests | Add tests; never lower the floor |
 | `evaluation/` coverage < 95% | New evaluation code without tests | Add tests to `tests/` covering the new paths |
 | Parity gate fails | JS contract drift on a critical field | Fix the Python implementation, never the fixture; see parity workflow above |
-| bounds-check (lower) fails | Code relies on an `httpx` feature not in 0.28.0 | Fix the code or deliberately widen the lower bound with a fragment |
+| bounds-check (lower) fails | Code relies on an `httpx` feature not in 0.28.0 | Fix the code or deliberately widen the lower bound |
 
 ---
 
