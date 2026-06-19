@@ -210,6 +210,24 @@ result = context.run_experience(
 )
 ```
 
+### Evaluate without reporting the bucketing event
+
+Bucketing a visitor enqueues a **bucketing/activation event** so the visitor is
+counted in the experiment's exposure denominator. Pass `enable_tracking=False`
+(keyword-only, default `True`) to evaluate **without** reporting it — bucketing,
+sticky persistence, audience-rule evaluation, and the internal `BUCKETING`
+lifecycle event still fire; only the outbound network enqueue is skipped (useful
+for consent-denied flows or previewing a variation before applying it):
+
+```python
+variation = context.run_experience("homepage-test", enable_tracking=False)
+context.run_experiences(enable_tracking=False)
+```
+
+> Python's tracking control is **per-call only** — there is no global tracking
+> switch. Leave `enable_tracking` at its `True` default for production traffic, or
+> your experiment's exposure count goes to zero and you lose the conversion-rate denominator.
+
 ---
 
 ## Feature evaluation

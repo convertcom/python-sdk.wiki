@@ -10,6 +10,7 @@ If you know the Convert FullStack **JavaScript SDK**, the Python SDK will feel c
 | `core.createContext(visitorId, attrs)` | `core.create_context(visitor_id, visitor_attributes=attrs)` | snake_case; named `visitor_attributes=` kwarg. |
 | `context.runExperience(key, opts)` | `context.run_experience(key, attributes=...)` | Returns typed frozen `ExperienceResult` or `None`. |
 | `context.runExperiences(opts)` | `context.run_experiences()` | Returns `list[ExperienceResult]`. |
+| `runExperience(key, { enableTracking })` | `run_experience(key, enable_tracking=...)` | Per-call control over the bucketing/activation event; keyword-only, default `True`. JS's global `network.tracking` has **no** Python equivalent — Python's control is per-call only. |
 | `context.runFeature(key, opts)` | `context.run_feature(key)` | Returns typed `FeatureResult \| None`; variables cast to declared types. |
 | `context.runFeatures(opts)` | `context.run_features()` | Returns `list[FeatureResult]`. |
 | `context.trackConversion(key, data)` | `context.track_conversion(key, revenue=..., conversion_data=...)` | Returns `ConversionResult`; unknown goal is never an exception. |
