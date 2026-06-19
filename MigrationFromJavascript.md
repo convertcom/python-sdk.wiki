@@ -294,7 +294,7 @@ The cross-SDK `DiagnosticReason` vocabulary is also shared, so a Python diagnost
 
 The Python SDK is **sync-first** today. An async public API (`AsyncCore` / `AsyncContext`) and framework-specific helpers (`convert-sdk-django`, `convert-sdk-fastapi`, `convert-sdk-flask`) are **planned for Phase 3** and not yet implemented. The async surface, when it ships, will share the same evaluation core and the same Story 3.5 parity vectors as the sync API — the answers are the same, only the calling convention changes.
 
-Until then, async Python code can call the sync SDK from a coroutine via `asyncio.to_thread()`. See [Async and Framework Integrations](AsyncAndFrameworks) for the design intent and [Roadmap](Roadmap) for the delivery timeline.
+Until then, async Python code can call the sync SDK from a coroutine via `asyncio.to_thread()`. See [Async and Framework Integrations](AsyncAndFrameworks) for the design intent.
 
 ## What to read next
 
@@ -303,4 +303,3 @@ Until then, async Python code can call the sync SDK from a coroutine via `asynci
 - [Type Hints](TypeHints) — the full typed result surface
 - [Diagnostics](Diagnostics) — `diagnose_experience()` and the shared diagnostic vocabulary
 - [Async and Framework Integrations](AsyncAndFrameworks) — Phase 3 design intent
-- [Roadmap](Roadmap) — what is shipped and what is planned

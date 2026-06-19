@@ -437,8 +437,7 @@ def make_test_core(config_payload: Dict[str, Any]) -> Core:
 These Protocol seams are the foundation for the planned Phase 3 async surface.
 When async lands, each seam gains an async sibling (e.g. `AsyncTransport`,
 `AsyncDataStore`) rather than being re-shaped — existing sync adapters keep
-working unchanged. See the [async design intent](AsyncAndFrameworks) and the
-[roadmap](Roadmap) (neither is implemented in the current release).
+working unchanged. See the [async design intent](AsyncAndFrameworks) (not implemented in the current release).
 
 ---
 

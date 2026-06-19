@@ -16,7 +16,7 @@
 - [Type Hints](https://github.com/convertcom/python-sdk/wiki/TypeHints)
 - [Diagnostics](https://github.com/convertcom/python-sdk/wiki/Diagnostics)
 - [Extending](https://github.com/convertcom/python-sdk/wiki/Extending)
-- [Testing](https://github.com/convertcom/python-sdk/wiki/Testing)
+- [Testing](https://github.com/convertcom/python-sdk/blob/main/TESTING.md)
 - [Async & Frameworks](https://github.com/convertcom/python-sdk/wiki/AsyncAndFrameworks)
 
 **Migration**
@@ -50,5 +50,4 @@
 
 **Maintainers**
 
-- [Roadmap](https://github.com/convertcom/python-sdk/wiki/Roadmap)
 - [Release Process](https://github.com/convertcom/python-sdk/wiki/ReleaseProcess)

@@ -122,7 +122,7 @@ all three. Python-specific adaptations:
 - [Code Examples](CodeExamples)
 - [Type Hints](TypeHints)
 - [Diagnostics](Diagnostics)
-- [Testing](Testing)
+- [Testing](https://github.com/convertcom/python-sdk/blob/main/TESTING.md)
 - [Extending](Extending)
 - [Async & Frameworks](AsyncAndFrameworks)
 
@@ -144,5 +144,4 @@ all three. Python-specific adaptations:
 
 ## Maintainers
 
-- [Roadmap](Roadmap)
 - [Release Process](ReleaseProcess)

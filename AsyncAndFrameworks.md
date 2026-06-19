@@ -244,8 +244,7 @@ regardless of how the flush was triggered.
 > framework helper (`convert-sdk-django`, `convert-sdk-fastapi`,
 > `convert-sdk-flask`) exist in `convert_sdk` today. The code shapes below are
 > illustrative of the *planned* API; they are not executable against the
-> current package. Implementation requires explicit Phase 3 sign-off
-> (see [Roadmap](Roadmap)).
+> current package. Implementation requires explicit Phase 3 sign-off.
 
 ### Why async is deferred
 
@@ -421,5 +420,4 @@ must not be pre-empted by MVP or Phase 2 work:
 
 - [Initialization](Initialization) — shipped config refresh (`RefreshConfig`, `auto_flush_interval_ms`)
 - [Extending](Extending) — the Protocol-based extension model that carries forward into the async surface
-- [Roadmap](Roadmap) — phase roadmap and shipped-vs-planned status
 - [Configuration](Configuration) — `SDKConfig`, `TransportConfig`, `RefreshConfig` fields

@@ -279,4 +279,4 @@ config = SDKConfig(
 - [Code Examples](CodeExamples) — practical patterns using each option
 - [Type Hints](TypeHints) — full dataclass field types and enums
 - [Extending](Extending) — custom `Transport`, `DataStore`, and event-bus
-- [Testing](Testing) — test patterns using direct-config mode
+- [Testing](https://github.com/convertcom/python-sdk/blob/main/TESTING.md) — test patterns using direct-config mode

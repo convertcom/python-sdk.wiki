@@ -31,7 +31,7 @@ This wiki contains two types of pages:
 | [Type Hints](TypeHints) | Frozen dataclasses, Protocols, enums, error hierarchy |
 | [Diagnostics](Diagnostics) | Logging, error codes, `diagnose_*` methods, support workflows |
 | [Extending](Extending) | Custom `Transport`, `DataStore`, `EventBus` Protocols |
-| [Testing](Testing) | pytest patterns, parity fixtures, mypy, CI gates |
+| [Testing](https://github.com/convertcom/python-sdk/blob/main/TESTING.md) | pytest patterns, parity fixtures, mypy, CI gates (lives in the repo as TESTING.md) |
 | [Async and Framework Integrations](AsyncAndFrameworks) | Phase 3 design intent — `AsyncCore`, Django/FastAPI/Flask helpers |
 
 ## Migration
@@ -75,7 +75,6 @@ This wiki contains two types of pages:
 
 | Page | When to read |
 |------|-------------|
-| [Roadmap](Roadmap) | Phase 1 (MVP shipped), Phase 2 (long-running), Phase 3 (async + frameworks) |
 | [Release Process](ReleaseProcess) | CI gates, dependency bounds, tag-driven publish to PyPI via OIDC |
 
 ## Module Dependency Map

@@ -12,7 +12,7 @@ This directory is the **published, public wiki** for the Python SDK. It contains
   > shared-doc updates will not flow in automatically. Even so, the rule
   > stands: edit the canonical source in the backend repo, not this wiki.
 
-- **Python-specific docs** (CamelCase filenames, e.g. `Quickstart.md`, `Installation.md`, `Initialization.md`, `Configuration.md`, `CodeExamples.md`, `TypeHints.md`, `Diagnostics.md`, `Extending.md`, `Testing.md`, `AsyncAndFrameworks.md`, `MigrationFromJavascript.md`, `MigrationFromRest.md`, `Roadmap.md`, `ReleaseProcess.md`) — These are Python-only and are edited directly in this wiki.
+- **Python-specific docs** (CamelCase filenames, e.g. `Quickstart.md`, `Installation.md`, `Initialization.md`, `Configuration.md`, `CodeExamples.md`, `TypeHints.md`, `Diagnostics.md`, `Extending.md`, `AsyncAndFrameworks.md`, `MigrationFromJavascript.md`, `MigrationFromRest.md`, `ReleaseProcess.md`) — These are Python-only and are edited directly in this wiki.
 
 ## Decision Rule Before Editing Anything
 

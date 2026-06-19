@@ -237,7 +237,7 @@ See [Initialization § automatic config refresh](Initialization#automatic-config
 
 ## Future async / framework support
 
-The Python SDK is **sync-first** today. If your service is already async (FastAPI, `asyncio` workers), you can call the sync SDK from a coroutine via `asyncio.to_thread()` — evaluation is non-blocking compute, and config refresh runs on its own daemon thread. A **native** async surface and framework-specific helpers are **planned for Phase 3** and not yet implemented. See [Async and Framework Integrations](AsyncAndFrameworks) for the design intent and [Roadmap](Roadmap) for the delivery timeline.
+The Python SDK is **sync-first** today. If your service is already async (FastAPI, `asyncio` workers), you can call the sync SDK from a coroutine via `asyncio.to_thread()` — evaluation is non-blocking compute, and config refresh runs on its own daemon thread. A **native** async surface and framework-specific helpers are **planned for Phase 3** and not yet implemented. See [Async and Framework Integrations](AsyncAndFrameworks) for the design intent.
 
 ## What to read next
 
@@ -245,4 +245,3 @@ The Python SDK is **sync-first** today. If your service is already async (FastAP
 - [Code Examples](CodeExamples) — `run_experience()` / `run_feature()` / tracking side by side
 - [Diagnostics](Diagnostics) — `diagnose_*` helpers in place of manual log spelunking
 - [Async and Framework Integrations](AsyncAndFrameworks) — bridging async code today; Phase 3 plan
-- [Roadmap](Roadmap) — what is shipped and what is planned

@@ -244,5 +244,4 @@ PyPI does not allow replacing or overwriting an already-published version. To re
 
 ## What to read next
 
-- [Testing](Testing) — pytest layout, parity fixtures, mypy, lint, and coverage commands
-- [Roadmap](Roadmap) — what is shipped, what is planned, and when
+- [Testing](https://github.com/convertcom/python-sdk/blob/main/TESTING.md) — pytest layout, parity fixtures, mypy, lint, and coverage commands
