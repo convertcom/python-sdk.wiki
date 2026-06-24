@@ -96,17 +96,17 @@ sequenceDiagram
 
 While the architecture is identical across SDKs, there are platform-specific adaptations:
 
-| Aspect | JavaScript SDK | PHP SDK |
-|--------|---------------|---------|
-| **Initialization** | `new ConvertSDK(config)` — async, use `onReady()` Promise | `ConvertSDK::create($config)` — synchronous, returns ready instance |
-| **Config Refresh** | `setTimeout` for periodic background re-fetch | PSR-16 cache TTL handles staleness |
-| **HTTP Client** | Built-in fetch/XMLHttpRequest | PSR-18 HTTP client (auto-discovered) |
-| **Event Queue Flush** | Timer-based batching | `register_shutdown_function` (auto-flush on script end) |
-| **Data Persistence** | Optional custom DataStore interface | PSR-16 cache (dual-purpose: config + visitor data) |
-| **Logging** | Built-in LogManager | PSR-3 logger integration |
+| Aspect | JavaScript SDK | PHP SDK | Android SDK | Ruby SDK | iOS SDK | Python SDK |
+|--------|---------------|---------|-------------|----------|---------|------------|
+| **Initialization** | `new ConvertSDK(config)` — async, use `onReady()` Promise | `ConvertSDK::create($config)` — synchronous, returns ready instance | `ConvertSDK.builder(context)…build()` — async, use `onReady { }` callback | `ConvertSdk.create(sdk_key:)` — synchronous fetch + install, fires the `ready` event | `ConvertSwiftSDK(configuration:)` — async, `await sdk.ready()` (or a completion-handler overload) | `Core(SDKConfig(…)).initialize()` — synchronous; direct `data` is offline, an `sdk_key` fetches over HTTPS |
+| **Config Refresh** | `setTimeout` for periodic background re-fetch | PSR-16 cache TTL handles staleness | `dataRefreshInterval` timer re-fetches while the app is in the foreground; last-good config cached on disk | Background `data_refresh_interval` timer (default 300s) re-fetches and fires `config.updated`; settable to `nil` (timer off) for Lambda / CLI | `dataRefreshIntervalMs` timer (default 300s) re-fetches in the background; last-good config cached on disk (Application Support) | Opt-in `RefreshConfig` background thread (`interval_seconds`, default 300s, with jitter + exponential backoff) fires `CONFIG_UPDATED`; off entirely when unset (Lambda / CLI) |
+| **HTTP Client** | Built-in fetch/XMLHttpRequest | PSR-18 HTTP client (auto-discovered) | OkHttp | Standard-library `Net::HTTP` (zero runtime deps) | `URLSession` (system framework, no third-party deps) | `httpx` (the only runtime dependency); pluggable via the `Transport` Protocol |
+| **Event Queue Flush** | Timer-based batching | `register_shutdown_function` (auto-flush on script end) | Timer-based batching in the foreground; flush on app background, WorkManager retry for offline events | Timer-based batching (`flush_interval`, default 1s) plus a PID-guarded `at_exit` auto-flush | Timer-based batching (`eventsReleaseIntervalMs`, default 1s); on background the queue flushes and survivors persist to a coordinated on-disk file for a background `URLSession` to deliver | In-process batch queue (`batch_size` auto-release + opt-in `auto_flush_interval_ms` daemon timer) plus a best-effort `atexit` final flush |
+| **Data Persistence** | Optional custom DataStore interface | PSR-16 cache (dual-purpose: config + visitor data) | Built-in: `SharedPreferences` (visitor + sticky state) and app-private files (config cache, offline event queue) | In-memory by default; optional pluggable `store:` (duck-typed `get`/`set`), with a built-in `RedisStore` | Keychain (visitor id, system of record) + app-private coordinated files (config cache + durable offline event queue) | `InMemoryDataStore` by default; pluggable via the `DataStore` Protocol (`data_store` option) |
+| **Logging** | Built-in LogManager | PSR-3 logger integration | Built-in logger with `logLevel(LogLevel)` builder option | Built-in LogManager with the `log_level` option and an optional `sink` | Built-in logger with the `logLevel` option (`LogLevel`, default `.warn`) | Standard-library `logging` via the `convert_sdk` logger namespace |
 
 ## Next Steps
 
-- [Data Model Reference](data-model) — Entity relationships and field definitions
-- [Experiences & Variations](experiences-and-variations) — How A/B tests work
-- [Bucketing Algorithm](bucketing-algorithm) — How visitors are assigned to variations
+- [Data Model Reference](https://github.com/convertcom/python-sdk/wiki/data-model) — Entity relationships and field definitions
+- [Experiences & Variations](https://github.com/convertcom/python-sdk/wiki/experiences-and-variations) — How A/B tests work
+- [Bucketing Algorithm](https://github.com/convertcom/python-sdk/wiki/bucketing-algorithm) — How visitors are assigned to variations

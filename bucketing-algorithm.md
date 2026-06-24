@@ -1,6 +1,6 @@
 # Bucketing Algorithm
 
-In [Data Management](data-management), we learned how the DataManager acts as the central librarian, storing project data and coordinating the process of deciding which variation a visitor sees. When a visitor qualifies for an experiment (rules pass) and hasn't been assigned a variation before, the DataManager asks a specialist to make the final assignment based on traffic percentages.
+In [Data Management](https://github.com/convertcom/python-sdk/wiki/data-management), we learned how the DataManager acts as the central librarian, storing project data and coordinating the process of deciding which variation a visitor sees. When a visitor qualifies for an experiment (rules pass) and hasn't been assigned a variation before, the DataManager asks a specialist to make the final assignment based on traffic percentages.
 
 Let's meet that specialist: the `BucketingManager`.
 
@@ -31,7 +31,7 @@ Just like the Sorting Hat takes a student and decides which house they belong to
 
 The key here is **determinism**. Because the hashing calculation is consistent, the same visitor ID will always land in the same bucket (variation) for a given experiment, ensuring they see the same experience across different visits or sessions.
 
-**Cross-SDK determinism:** All Convert Fullstack SDKs use the same hashing algorithm (MurmurHash3-32, seed `9999`) with the same scaling logic. A visitor bucketed into Variation B by the JavaScript SDK will also be bucketed into Variation B by the PHP and Python SDKs for the same experience. Parity holds for non-ASCII visitor IDs because every SDK hashes the **UTF-8 byte encoding** of the input — the Python SDK via `value.encode("utf-8")`, the JavaScript SDK via `new TextEncoder().encode()`, and the PHP SDK via UTF-8 bytes — so the byte sequence fed to the hash is identical across languages.
+**Cross-SDK determinism:** All Convert Fullstack SDKs use the same hashing algorithm (MurmurHash3) with the same seed and scaling logic. A visitor bucketed into Variation B by the JavaScript SDK will also be bucketed into Variation B by the PHP, Android, Ruby, iOS, or Python SDK for the same experience.
 
 ## How it's Used (Internally)
 
@@ -42,7 +42,7 @@ Who uses it? The DataManager!
 The `getBucketing` flow:
 
 1.  DataManager checks if a decision is already stored for the visitor.
-2.  If not, it checks if the visitor meets the targeting rules using the [RuleManager](rule-evaluation).
+2.  If not, it checks if the visitor meets the targeting rules using the [RuleManager](https://github.com/convertcom/python-sdk/wiki/rule-evaluation).
 3.  **If rules pass**, the DataManager calls the `BucketingManager`. It passes the visitor's ID and the variation traffic splits to the `BucketingManager`'s `getBucketForVisitor` method.
 4.  The `BucketingManager` calculates and returns the chosen variation ID.
 5.  The DataManager stores this decision and returns the variation details.
@@ -143,4 +143,4 @@ Key takeaways:
 
 Now we understand how the SDK assigns variations fairly *after* deciding a visitor qualifies. But how does it check those initial qualification rules — things like "only show this experiment to visitors using Chrome" or "only target users in Canada"? That's the job of the RuleManager.
 
-Let's explore how the SDK evaluates targeting conditions: [Rule Evaluation & Targeting](rule-evaluation)
+Let's explore how the SDK evaluates targeting conditions: [Rule Evaluation & Targeting](https://github.com/convertcom/python-sdk/wiki/rule-evaluation)

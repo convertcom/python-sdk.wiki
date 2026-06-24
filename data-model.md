@@ -31,7 +31,6 @@ erDiagram
 
 The root configuration object returned by the Convert CDN or provided as static configuration. This is the complete project configuration that the SDK operates on.
 
-
 | Field | Type | Description |
 |-------|------|-------------|
 | `account_id` | string | Convert account identifier |
@@ -100,7 +99,6 @@ A variation represents one version of an experience. Each experience has at leas
 
 When the SDK selects a variation for a visitor, it returns a `BucketedVariation` object that extends the base variation with additional runtime context:
 
-
 | Field | Type | Description |
 |-------|------|-------------|
 | *(all fields from ExperienceVariationConfig)* | | |
@@ -114,7 +112,6 @@ When the SDK selects a variation for a visitor, it returns a `BucketedVariation`
 ## ExperienceChangeServing (Variation Change)
 
 A change describes a modification that a variation applies. Each variation can have one or more changes. In Fullstack projects, the only relevant change type is `fullStackFeature`.
-
 
 | Field | Type | Description |
 |-------|------|-------------|
@@ -150,7 +147,6 @@ A feature represents a named flag or set of configuration variables. Features ar
 
 When the SDK evaluates a feature for a visitor, it returns a `BucketedFeature` object:
 
-
 | Field | Type | Description |
 |-------|------|-------------|
 | `id` | string | Feature ID |
@@ -174,7 +170,6 @@ A feature variable defines a single typed value within a feature. The variable's
 | `type` | VariableType | Data type of the variable |
 
 ### Variable Types
-
 
 | Type | Description |
 |------|-------------|
@@ -279,7 +274,7 @@ Audiences define visitor targeting rules. In Fullstack projects, all audiences s
 | `id` | string | Unique identifier |
 | `name` | string | Human-readable name |
 | `key` | string | Unique key |
-| `rules` | RuleObject | OR/AND/OR_WHEN rule structure (see [Rule Evaluation](rule-evaluation)) |
+| `rules` | RuleObject | OR/AND/OR_WHEN rule structure (see [Rule Evaluation](https://github.com/convertcom/python-sdk/wiki/rule-evaluation)) |
 
 ### ConfigLocation
 

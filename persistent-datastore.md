@@ -6,9 +6,11 @@ A persistent DataStore solves this by saving bucketing decisions to durable stor
 
 Persistence also enables cross-request conversion attribution in PHP. For example, a visitor bucketed on page 1 can have a purchase tracked on page 3 and the SDK will correctly link the conversion to the original variation.
 
+> **Android:** the Android SDK persists sticky bucketing decisions and visitor state automatically in app-private storage (`SharedPreferences` plus on-disk config/event files) — there is no DataStore interface to implement. The rest of this guide applies to the JavaScript, PHP, and Ruby SDKs.
+
 ## The DataStore Interface
 
-Both SDKs expect a DataStore with two methods:
+The JavaScript, PHP, and Ruby SDKs expect a DataStore with two methods:
 
 | Method | Signature | Description |
 |--------|-----------|-------------|
@@ -19,46 +21,35 @@ In the JavaScript SDK, you pass any object implementing these two methods via th
 
 In the PHP SDK, the DataStore defaults to the PSR-16 `CacheInterface` provided via the `cache` option. This cache serves a dual purpose: it stores both the fetched project configuration (with a TTL controlled by `dataRefreshInterval`) and visitor bucketing data. You can optionally pass a separate `dataStore` to decouple visitor data from config caching.
 
+In the Ruby SDK, pass any object responding to `get(key)` / `set(key, value)` via the `store:` seam on `ConvertSdk.create`. The default is an in-process `MemoryStore`; a production-ready `ConvertSdk::Stores::RedisStore` ships in the box for sharing state across a Puma cluster, a Sidekiq fleet, or Lambda invocations.
+
+In the Python SDK, pass any object satisfying the `@runtime_checkable` `DataStore` Protocol via the `data_store` field on `SDKConfig`. The Protocol is slightly richer — **four** duck-typed methods: `get(key)`, `set(key, value, ttl=None)`, `has(key)`, and `delete(key)`. The default is the in-process `InMemoryDataStore`; no Redis store ships in the box, so for sharing state across a gunicorn/uvicorn fleet, Celery workers, or Lambda invocations you supply your own Redis- or DB-backed implementation of the Protocol.
+
 ## Implementing a Custom DataStore
 
-```javascript JavaScript
-import type {ConvertInterface, ConvertConfig} from '@convertcom/js-sdk';
-import ConvertSDK from '@convertcom/js-sdk';
+```python Python
+# The DataStore Protocol is @runtime_checkable and duck-typed — implement four
+# methods (get, set with optional ttl, has, delete). No subclassing required.
+from typing import Any, Optional
+from convert_sdk import Core, SDKConfig
 
-class CustomDataStore {
-  #data = {};
+class CustomDataStore:
+    def __init__(self) -> None:
+        self._data: dict[str, Any] = {}
 
-  get(key) {
-    if (!key) return this.#data;
-    return this.#data[key.toString()];
-  }
+    def get(self, key: str) -> Any:
+        return self._data.get(key)
 
-  set(key, value) {
-    if (!key) throw new Error('Invalid CustomDataStore key!');
-    this.#data[key.toString()] = value;
-  }
-}
+    def set(self, key: str, value: Any, ttl: Optional[int] = None) -> None:
+        self._data[key] = value
 
-const dataStore = new CustomDataStore();
-const convertSDK: ConvertInterface = new ConvertSDK({
-  sdkKey: 'xxx',
-  dataStore
-} as ConvertConfig);
-```
-```php PHP
-use ConvertSdk\ConvertSDK;
-use Symfony\Component\Cache\Adapter\RedisAdapter;
-use Symfony\Component\Cache\Psr16Cache;
+    def has(self, key: str) -> bool:
+        return key in self._data
 
-// Create a PSR-16 cache backed by Redis
-$redisConnection = RedisAdapter::createConnection('redis://localhost:6379');
-$psr6Cache = new RedisAdapter($redisConnection);
-$cache = new Psr16Cache($psr6Cache);
+    def delete(self, key: str) -> None:
+        self._data.pop(key, None)
 
-$sdk = ConvertSDK::create([
-    'sdkKey' => 'your-sdk-key',
-    'cache' => $cache,  // PSR-16 CacheInterface
-]);
+core = Core(SDKConfig(sdk_key="your-sdk-key", data_store=CustomDataStore())).initialize()
 ```
 
 The JavaScript example above uses an in-memory object for illustration. In production, replace the backing store with Redis, a database, or any persistent layer appropriate for your environment. For Cloudflare Workers, use the `KVDataStore` from `@convertcom/js-sdk-cloudflare`.
@@ -67,31 +58,9 @@ The PHP example uses Symfony's Redis adapter wrapped in a PSR-16 interface. Any 
 
 ### Using Memcached (PHP)
 
-```php PHP
-use Symfony\Component\Cache\Adapter\MemcachedAdapter;
-use Symfony\Component\Cache\Psr16Cache;
-
-$memcached = MemcachedAdapter::createConnection('memcached://localhost:11211');
-$psr6Cache = new MemcachedAdapter($memcached);
-$cache = new Psr16Cache($psr6Cache);
-
-$sdk = ConvertSDK::create([
-    'sdkKey' => 'your-sdk-key',
-    'cache' => $cache,
-]);
-```
-
 ### Separating Config Cache from Visitor Store (PHP)
 
 If you need a different storage backend for visitor data than for config caching, pass the `dataStore` option separately:
-
-```php PHP
-$sdk = ConvertSDK::create([
-    'sdkKey'    => 'your-sdk-key',
-    'cache'     => $configCache,      // Used for config caching only
-    'dataStore' => $visitorStore,     // Used for visitor data persistence
-]);
-```
 
 When `dataStore` is provided, it takes precedence over `cache` for visitor data.
 
@@ -99,39 +68,24 @@ When `dataStore` is provided, it takes precedence over `cache` for visitor data.
 
 Pass the DataStore when creating the SDK instance:
 
-```javascript JavaScript
-import ConvertSDK from '@convertcom/js-sdk';
+```python Python
+from convert_sdk import Core, SDKConfig
 
-const convertSDK = new ConvertSDK({
-  sdkKey: 'xxx',
-  dataStore: myDataStoreInstance
-});
+# No Redis store ships in the box — supply your own object satisfying the
+# DataStore Protocol (get/set/has/delete), backed by Redis or your DB, so the
+# decision is shared across processes / invocations:
+CONVERT = Core(SDKConfig(sdk_key="your-sdk-key", data_store=your_shared_data_store())).initialize()
 
-convertSDK.onReady().then(() => {
-  const context = convertSDK.createContext('user-123');
-  const variation = context.runExperience('experience-key');
-  // Bucketing decision is persisted via the DataStore
-});
-```
-```php PHP
-use ConvertSdk\ConvertSDK;
+# Process 1: visitor is bucketed — the decision is persisted via the DataStore
+context = CONVERT.create_context("visitor-123", visitor_attributes={"country": "US"})
+variation = context.run_experience("homepage-redesign")
 
-$sdk = ConvertSDK::create([
-    'sdkKey' => 'your-sdk-key',
-    'cache'  => $cache,
-]);
+# --- later, in a separate process / invocation ---
 
-// Request 1: Visitor is bucketed
-$context = $sdk->createContext('visitor-123', ['country' => 'US']);
-$variation = $context->runExperience('homepage-redesign');
-// Bucketing decision is persisted to Redis
-
-// --- later, in a separate HTTP request ---
-
-// Request 2: Conversion is attributed to the correct variation
-$context = $sdk->createContext('visitor-123');
-$context->trackConversion('purchase-completed');
-// SDK retrieves bucketing from Redis -> conversion is linked to the variation
+# Process 2: conversion is attributed to the correct variation
+context = CONVERT.create_context("visitor-123")
+context.track_conversion("purchase-completed")
+# The SDK reads the stored bucketing -> conversion links to the variation
 ```
 
 ## Visitor ID Continuity (PHP)
@@ -148,4 +102,4 @@ Without a DataStore, bucketing decisions live only in memory. With a DataStore, 
 
 In PHP, the default in-memory `ArrayCache` is replaced on each request, so bucketing is recalculated every time. Swapping in a persistent PSR-16 cache (Redis, Memcached, etc.) makes the first request calculate and store the decision, while subsequent requests for the same visitor read it from the cache and skip the computation.
 
-See the SDK configuration options ([Python](Configuration) | [JS](https://github.com/convertcom/javascript-sdk/wiki/Configuration) | [PHP](https://github.com/convertcom/php-sdk/wiki/Configuration)) for the full list of initialization parameters, and the [visitor context guide](visitor-context) for details on creating and managing visitor contexts.
+See the SDK configuration options ([JS](https://github.com/convertcom/javascript-sdk/wiki/Configuration) | [PHP](https://github.com/convertcom/php-sdk/wiki/Configuration)) for the full list of initialization parameters, and the [visitor context guide](https://github.com/convertcom/python-sdk/wiki/visitor-context) for details on creating and managing visitor contexts.

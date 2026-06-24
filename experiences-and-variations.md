@@ -1,6 +1,6 @@
 # Experiences & Variations
 
-Welcome back! In [Context](visitor-context), we saw how the `Context` object acts as a personal guide for each visitor. When we wanted to know which headline variation 'user123' should see in our A/B test, we called the context's `runExperience('headline-test')` method. We learned that the `Context` object doesn't make this decision itself; it delegates the task to a specialist.
+Welcome back! In [Context](https://github.com/convertcom/python-sdk/wiki/visitor-context), we saw how the `Context` object acts as a personal guide for each visitor. When we wanted to know which headline variation 'user123' should see in our A/B test, we called the context's `runExperience('headline-test')` method. We learned that the `Context` object doesn't make this decision itself; it delegates the task to a specialist.
 
 Let's meet that specialist: the `ExperienceManager`.
 
@@ -29,15 +29,15 @@ Its main jobs are:
 1.  **Knowing the Script:** It can tell you about all the active experiences (using `getList()`) or give you details about a specific one (using `getExperience(key)` or `getExperienceById(id)`).
 2.  **Casting the Role:** Its most crucial job is deciding which variation a specific visitor should see for a particular experience. This involves checking rules and splitting traffic fairly. This is done via the `selectVariation()` method (or `selectVariationById()` when working with IDs).
 3.  **Collaborating with Specialists:** The ExperienceManager doesn't do everything alone! To make the final decision in `selectVariation()`, it relies heavily on other managers:
-    *   [DataManager](data-management): To get the details of the experience and its rules.
-    *   [RuleManager](rule-evaluation): To check if the visitor meets the targeting conditions (handled *via* DataManager).
-    *   [BucketingManager](bucketing-algorithm): To assign the visitor to a variation based on traffic allocation (also handled *via* DataManager).
+    *   [DataManager](https://github.com/convertcom/python-sdk/wiki/data-management): To get the details of the experience and its rules.
+    *   [RuleManager](https://github.com/convertcom/python-sdk/wiki/rule-evaluation): To check if the visitor meets the targeting conditions (handled *via* DataManager).
+    *   [BucketingManager](https://github.com/convertcom/python-sdk/wiki/bucketing-algorithm): To assign the visitor to a variation based on traffic allocation (also handled *via* DataManager).
 
 So, `ExperienceManager` directs the A/B test, but it uses the `DataManager` as its primary assistant, which in turn consults with the `RuleManager` and `BucketingManager`.
 
 ## How it's Used (Mostly Indirectly)
 
-As a developer using the SDK, you will **rarely interact directly** with the `ExperienceManager`. Why? Because the [Context](visitor-context) object handles it for you!
+As a developer using the SDK, you will **rarely interact directly** with the `ExperienceManager`. Why? Because the [Context](https://github.com/convertcom/python-sdk/wiki/visitor-context) object handles it for you!
 
 When you call the context's `runExperience('headline-test')` method, the `Context` object internally turns around and asks the `ExperienceManager`: "Hey, can you please figure out the variation for 'user123' in the 'headline-test' experience?"
 
@@ -49,11 +49,11 @@ So, while `ExperienceManager` is doing the heavy lifting for choosing A/B test v
 
 Let's peek behind the curtain. What happens when the `Context` calls `selectVariation('user123', 'headline-test', attributes)`?
 
-1.  **Delegation to DataManager:** The *first* thing the `ExperienceManager` does inside its `selectVariation` method is delegate the task to the [DataManager](data-management). It calls the DataManager's `getBucketing('user123', 'headline-test', attributes)` method.
-2.  **DataManager Orchestrates:** The [DataManager](data-management) takes over. It fetches the definition of the 'headline-test' experience (including variations, traffic split, and targeting rules).
-3.  **Rule Checking:** The [DataManager](data-management) uses the [RuleManager](rule-evaluation) to check if 'user123' (with their attributes) matches the targeting rules defined for 'headline-test'. If not, the process stops here, and an error indicating the visitor didn't qualify is returned.
-4.  **Bucketing:** If the rules pass, the [DataManager](data-management) uses the [BucketingManager](bucketing-algorithm) to determine which variation ('variation-A' or 'variation-B') 'user123' should see, based on their ID and the traffic distribution percentages set for the experiment. This ensures the visitor consistently sees the same variation.
-5.  **Result Returned:** The [DataManager](data-management) returns the result (either the chosen variation object, a RuleError, a BucketingError, or null) back to the `ExperienceManager`.
+1.  **Delegation to DataManager:** The *first* thing the `ExperienceManager` does inside its `selectVariation` method is delegate the task to the [DataManager](https://github.com/convertcom/python-sdk/wiki/data-management). It calls the DataManager's `getBucketing('user123', 'headline-test', attributes)` method.
+2.  **DataManager Orchestrates:** The [DataManager](https://github.com/convertcom/python-sdk/wiki/data-management) takes over. It fetches the definition of the 'headline-test' experience (including variations, traffic split, and targeting rules).
+3.  **Rule Checking:** The [DataManager](https://github.com/convertcom/python-sdk/wiki/data-management) uses the [RuleManager](https://github.com/convertcom/python-sdk/wiki/rule-evaluation) to check if 'user123' (with their attributes) matches the targeting rules defined for 'headline-test'. If not, the process stops here, and an error indicating the visitor didn't qualify is returned.
+4.  **Bucketing:** If the rules pass, the [DataManager](https://github.com/convertcom/python-sdk/wiki/data-management) uses the [BucketingManager](https://github.com/convertcom/python-sdk/wiki/bucketing-algorithm) to determine which variation ('variation-A' or 'variation-B') 'user123' should see, based on their ID and the traffic distribution percentages set for the experiment. This ensures the visitor consistently sees the same variation.
+5.  **Result Returned:** The [DataManager](https://github.com/convertcom/python-sdk/wiki/data-management) returns the result (either the chosen variation object, a RuleError, a BucketingError, or null) back to the `ExperienceManager`.
 6.  **Logging and Pass-Through:** The `ExperienceManager` logs diagnostic information about the result and then passes the result back to the `Context` object, which then returns it to your original `runExperience` call.
 
 Here's a simplified diagram showing the flow:
@@ -91,7 +91,7 @@ sequenceDiagram
     deactivate ExpManager
 ```
 
-As you can see, `ExperienceManager` acts primarily as an entry point that quickly hands off the complex logic to the [DataManager](data-management), which coordinates the rule checking and bucketing specialists.
+As you can see, `ExperienceManager` acts primarily as an entry point that quickly hands off the complex logic to the [DataManager](https://github.com/convertcom/python-sdk/wiki/data-management), which coordinates the rule checking and bucketing specialists.
 
 ## Key Implementation Details
 
@@ -116,7 +116,7 @@ This bulk method runs `selectVariation` for every experience and filters to only
 
 **4. Other Helper Methods**
 
-Methods like `getExperience`, `getExperienceById`, and `getList` also rely on the [DataManager](data-management) to look up and return the requested data about experiences. Both key-based and ID-based lookups are supported (`getExperience` / `getExperienceById`, `getVariation` / `getVariationById`), giving you flexibility in how you reference your experiences.
+Methods like `getExperience`, `getExperienceById`, and `getList` also rely on the [DataManager](https://github.com/convertcom/python-sdk/wiki/data-management) to look up and return the requested data about experiences. Both key-based and ID-based lookups are supported (`getExperience` / `getExperienceById`, `getVariation` / `getVariationById`), giving you flexibility in how you reference your experiences.
 
 ## Conclusion
 
@@ -126,10 +126,10 @@ You've learned that:
 
 1.  `ExperienceManager` acts as the "Director" for A/B tests.
 2.  Its main job is to select the correct variation for a visitor using `selectVariation` (or `selectVariationById` for ID-based lookups).
-3.  It achieves this by delegating heavily to the [DataManager](data-management), which coordinates with the [RuleManager](rule-evaluation) and [BucketingManager](bucketing-algorithm).
-4.  Methods like `getExperience`, `getExperienceById`, and `getList` allow access to experience configuration data, again via the [DataManager](data-management).
+3.  It achieves this by delegating heavily to the [DataManager](https://github.com/convertcom/python-sdk/wiki/data-management), which coordinates with the [RuleManager](https://github.com/convertcom/python-sdk/wiki/rule-evaluation) and [BucketingManager](https://github.com/convertcom/python-sdk/wiki/bucketing-algorithm).
+4.  Methods like `getExperience`, `getExperienceById`, and `getList` allow access to experience configuration data, again via the [DataManager](https://github.com/convertcom/python-sdk/wiki/data-management).
 5.  The `selectVariations` method provides a convenient way to bucket a visitor across all experiences at once.
 
 `ExperienceManager` handles the complexity of A/B testing variations. But what if you don't need multiple variations? What if you just want to turn a feature on or off for certain users, or gradually roll out a new feature? For that, we have another specialist.
 
-Let's explore how the SDK handles feature flags next: [FeatureManager](feature-flags)!
+Let's explore how the SDK handles feature flags next: [FeatureManager](https://github.com/convertcom/python-sdk/wiki/feature-flags)!

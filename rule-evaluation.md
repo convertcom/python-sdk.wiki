@@ -1,6 +1,6 @@
 # Rule Evaluation & Targeting
 
-In [Bucketing Algorithm](bucketing-algorithm), we learned how the SDK uses a "Sorting Hat" approach (hashing) to consistently assign visitors to different variations based on traffic percentages, *after* they've already qualified for an experiment.
+In [Bucketing Algorithm](https://github.com/convertcom/python-sdk/wiki/bucketing-algorithm), we learned how the SDK uses a "Sorting Hat" approach (hashing) to consistently assign visitors to different variations based on traffic percentages, *after* they've already qualified for an experiment.
 
 But how does the SDK decide if a visitor qualifies in the first place? What if you only want to run your headline A/B test for visitors from Canada who are using the Chrome browser? How does the SDK check these conditions?
 
@@ -29,13 +29,13 @@ The `RuleManager` does exactly this: it takes visitor data and compares it again
 
 Just like the bouncer doesn't decide the club's *overall* admission policy but just enforces the rules given, the `RuleManager` doesn't act alone. You, as the SDK user, rarely interact with it directly.
 
-Instead, the `RuleManager` is called by the [DataManager](data-management). Remember the `getBucketing` flow?
+Instead, the `RuleManager` is called by the [DataManager](https://github.com/convertcom/python-sdk/wiki/data-management). Remember the `getBucketing` flow?
 
-1.  [DataManager](data-management) checks its cache/store for a prior decision.
+1.  [DataManager](https://github.com/convertcom/python-sdk/wiki/data-management) checks its cache/store for a prior decision.
 2.  If none exists, it retrieves the experiment/feature details, including the targeting rules.
 3.  **Crucially, it asks the `RuleManager`: "Hey, does this visitor (with these properties) match these targeting rules?"** by calling `ruleManager.isRuleMatched(visitorData, targetingRules)`.
 4.  The `RuleManager` (the bouncer) performs the checks and reports back: `true` (match), `false` (no match), or a `RuleError` value if data is missing.
-5.  If the `RuleManager` reports `true`, *then* the [DataManager](data-management) proceeds to ask the [BucketingManager](bucketing-algorithm) to assign a variation. If `false`, the process stops, and the visitor doesn't see the experiment.
+5.  If the `RuleManager` reports `true`, *then* the [DataManager](https://github.com/convertcom/python-sdk/wiki/data-management) proceeds to ask the [BucketingManager](https://github.com/convertcom/python-sdk/wiki/bucketing-algorithm) to assign a variation. If `false`, the process stops, and the visitor doesn't see the experiment.
 
 So, `RuleManager` is the specialist that `DataManager` consults to verify visitor eligibility based on targeting rules.
 
@@ -226,10 +226,10 @@ Key takeaways:
 4.  How `RuleManager` processes these rules through `isRuleMatched`, `processAND`, `processORWHEN`, and `processRuleItem`.
 5.  How it uses comparison methods (like `equals`, `contains`, `regexMatches`) from the `Comparisons` utility to perform individual checks.
 6.  How the `RuleError` values (`NoDataFound`, `NeedMoreData`) communicate data issues back to the caller.
-7.  That it's primarily used internally by the [DataManager](data-management) to determine visitor eligibility before bucketing.
+7.  That it's primarily used internally by the [DataManager](https://github.com/convertcom/python-sdk/wiki/data-management) to determine visitor eligibility before bucketing.
 
-Now we understand how the SDK gets configuration data ([Core](architecture-overview)), manages individual visitor sessions ([Context](visitor-context)), handles experiences ([Experiences and Variations](experiences-and-variations)) and features ([Feature Management](feature-flags)), stores data and orchestrates decisions ([Data Management](data-management)), allocates traffic fairly ([Bucketing Algorithm](bucketing-algorithm)), and evaluates targeting rules (Rule Evaluation & Targeting).
+Now we understand how the SDK gets configuration data ([Core](https://github.com/convertcom/python-sdk/wiki/architecture-overview)), manages individual visitor sessions ([Context](https://github.com/convertcom/python-sdk/wiki/visitor-context)), handles experiences ([Experiences and Variations](https://github.com/convertcom/python-sdk/wiki/experiences-and-variations)) and features ([Feature Management](https://github.com/convertcom/python-sdk/wiki/feature-flags)), stores data and orchestrates decisions ([Data Management](https://github.com/convertcom/python-sdk/wiki/data-management)), allocates traffic fairly ([Bucketing Algorithm](https://github.com/convertcom/python-sdk/wiki/bucketing-algorithm)), and evaluates targeting rules (Rule Evaluation & Targeting).
 
 But how does the SDK actually *get* the project configuration data (including those rules) from the Convert servers in the first place? And how does it send tracking data back? That's the job of the communicator module.
 
-Let's explore how the SDK interacts with external APIs next: [API Management](api-communication)!
+Let's explore how the SDK interacts with external APIs next: [API Management](https://github.com/convertcom/python-sdk/wiki/api-communication)!

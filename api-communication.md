@@ -1,6 +1,6 @@
 # API Communication & Tracking
 
-Welcome back! In [RuleManager](rule-evaluation), we saw how the SDK acts like a bouncer, checking if visitors meet specific criteria before they can participate in an experiment. We've covered how the SDK manages visitors, experiments, features, data, bucketing, and rules internally.
+Welcome back! In [RuleManager](https://github.com/convertcom/python-sdk/wiki/rule-evaluation), we saw how the SDK acts like a bouncer, checking if visitors meet specific criteria before they can participate in an experiment. We've covered how the SDK manages visitors, experiments, features, data, bucketing, and rules internally.
 
 But how does the SDK get the initial setup information (like the details of your experiments and those rules) from Convert's servers? And how does it report back what happened (like which variation a visitor saw, or if they completed a goal)?
 
@@ -19,8 +19,8 @@ Meet the `ApiManager`! Think of it as the **dedicated messenger or communication
 
 Its primary jobs are:
 
-1.  **Fetching the Project Plan (`getConfig`):** When the SDK starts up ([ConvertSDK / Core](architecture-overview)), if you provided an `sdkKey`, the `ApiManager` is responsible for contacting the Convert servers and downloading the necessary project configuration data (all your experiments, features, rules, etc.).
-2.  **Sending Tracking Reports (`enqueue`, `releaseQueue`):** When the SDK makes a decision (like assigning a visitor to a variation using the [BucketingManager](bucketing-algorithm)) or tracks a conversion, the [DataManager](data-management) tells the `ApiManager` about it. The `ApiManager` doesn't send a separate message for every single event. Instead, it acts efficiently:
+1.  **Fetching the Project Plan (`getConfig`):** When the SDK starts up ([ConvertSDK / Core](https://github.com/convertcom/python-sdk/wiki/architecture-overview)), if you provided an `sdkKey`, the `ApiManager` is responsible for contacting the Convert servers and downloading the necessary project configuration data (all your experiments, features, rules, etc.).
+2.  **Sending Tracking Reports (`enqueue`, `releaseQueue`):** When the SDK makes a decision (like assigning a visitor to a variation using the [BucketingManager](https://github.com/convertcom/python-sdk/wiki/bucketing-algorithm)) or tracks a conversion, the [DataManager](https://github.com/convertcom/python-sdk/wiki/data-management) tells the `ApiManager` about it. The `ApiManager` doesn't send a separate message for every single event. Instead, it acts efficiently:
     *   **Collects Messages:** It gathers these small tracking reports into a queue.
     *   **Sends in Batches:** It sends these collected reports back to the Convert tracking servers in batches. This is much more efficient than sending dozens of tiny messages individually.
 
@@ -28,7 +28,7 @@ In short, `ApiManager` handles all the "talking" the SDK needs to do with the ex
 
 ## How it's Used (Mostly Behind the Scenes)
 
-Like several other managers ([ExperienceManager](experiences-and-variations), [BucketingManager](bucketing-algorithm), [RuleManager](rule-evaluation)), you'll **rarely interact directly** with the `ApiManager`. It's mainly used internally by other core components:
+Like several other managers ([ExperienceManager](https://github.com/convertcom/python-sdk/wiki/experiences-and-variations), [BucketingManager](https://github.com/convertcom/python-sdk/wiki/bucketing-algorithm), [RuleManager](https://github.com/convertcom/python-sdk/wiki/rule-evaluation)), you'll **rarely interact directly** with the `ApiManager`. It's mainly used internally by other core components:
 
 *   **By `Core`:** During initialization, the `Core` class uses the `ApiManager`'s `getConfig()` method to fetch the project configuration if an `sdkKey` was provided.
 
@@ -47,9 +47,9 @@ Let's look at the two main tasks: fetching data and sending tracking.
 **1. Fetching Configuration (`getConfig`)**
 
 *   When `Core` calls `apiManager.getConfig()`, the `ApiManager` prepares and sends an HTTP GET request.
-*   **Target:** It sends the request to the Convert configuration CDN. The default base URL is `https://cdn-4.convertexperiments.com` and the transport appends the route `/api/v1/config/{sdkKey}`, forming `https://cdn-4.convertexperiments.com/api/v1/config/{sdkKey}`. The `/api/v1` prefix is required (a bare `/config/{sdkKey}` route returns 404).
+*   **Target:** It sends the request to the Convert configuration endpoint URL. The URL includes identifiers such as the `sdkKey` or `accountId`/`projectId` (e.g., `https://cdn.convert.com/config/YOUR_SDK_KEY` or `https://cdn-4.convertexperiments.com/api/v1/config/{accountId}/{projectId}`).
 *   **Response:** The Convert server responds with a large JSON object containing all the details about your project (experiences, features, audiences, goals, etc.).
-*   **Result:** The `ApiManager` receives this JSON data and passes it back to the `Core`, which then gives it to the [DataManager](data-management) for storage.
+*   **Result:** The `ApiManager` receives this JSON data and passes it back to the `Core`, which then gives it to the [DataManager](https://github.com/convertcom/python-sdk/wiki/data-management) for storage.
 
 ```mermaid
 sequenceDiagram
@@ -59,7 +59,7 @@ sequenceDiagram
 
     Core->>+ApiMgr: getConfig()
     Note over ApiMgr: Prepare HTTP GET request for config endpoint
-    ApiMgr->>+ConvertAPI: GET /api/v1/config/{sdkKey}
+    ApiMgr->>+ConvertAPI: GET /config/{identifier}
     ConvertAPI-->>-ApiMgr: Respond with Project JSON data
     ApiMgr-->>-Core: Return Project JSON data
 ```
@@ -78,7 +78,7 @@ This is a bit more complex because of the batching mechanism.
     *   It copies the current contents of the queue.
     *   It resets the internal queue so new events can be collected.
     *   It packages the copied events into a payload suitable for the Convert tracking API.
-    *   It sends this payload as an HTTP POST request to the **metrics tracking endpoint** — a separate host from the config CDN. The default base URL template is `https://[project_id].metrics.convertexperiments.com/v1`, where `[project_id]` is substituted with the real project id, and the transport appends `/track/{sdkKey}` — forming e.g. `https://10035569.metrics.convertexperiments.com/v1/track/{sdkKey}`. Every tracking POST also sets the header `User-Agent: ConvertAgent/1.0` so the metrics endpoint's bot filter recognises it as first-party SDK traffic. (Tracking must NOT go to the config CDN — the CDN returns 403 for tracking POSTs.)
+    *   It sends this payload as an HTTP POST request to the Convert tracking endpoint URL (like `https://track.convert.com/track/YOUR_SDK_KEY`).
 
 ```mermaid
 sequenceDiagram
@@ -96,7 +96,7 @@ sequenceDiagram
         ApiMgr->>ApiMgr: releaseQueue() triggered
         Note over ApiMgr: Copy queue items. Reset queue.
         Note over ApiMgr: Prepare HTTP POST payload with queued events.
-        ApiMgr->>+ConvertAPI: POST /v1/track/{sdkKey} (UA: ConvertAgent/1.0, payload)
+        ApiMgr->>+ConvertAPI: POST /track/{identifier} (payload)
         ConvertAPI-->>-ApiMgr: Acknowledge receipt (e.g., HTTP 200 OK)
         ApiMgr-->>ApiMgr: Handle response (log success/error)
     end
@@ -137,13 +137,13 @@ The `releaseQueue` method:
 
 ## Platform-Specific Differences
 
-| Aspect | Browser / Node.js (JS SDK) | Server-side (PHP SDK) |
-|---|---|---|
-| **Queue flush trigger (non-full batch)** | A timer (`setTimeout`) starts when the first event is enqueued. If the release interval (default: 10 seconds) elapses before the batch fills, the queue is flushed automatically. | No timers. A shutdown handler (`register_shutdown_function`) flushes all remaining events when the request ends. Under PHP-FPM, `fastcgi_finish_request()` sends the HTTP response to the client first, so flushing adds no user-visible latency. |
-| **Release interval** | Configurable (default: 10,000 ms). The timer is started/stopped as events are enqueued and flushed. | Not applicable. Events accumulate during a single request and are sent in one batch at the very end. |
-| **HTTP client** | Built-in `HttpClient` utility (uses `fetch`, `XMLHttpRequest`, or equivalent). In browsers, may use `navigator.sendBeacon()` for reliability when the user navigates away. | PSR-18 compatible HTTP client, auto-discovered via `php-http/discovery` or provided via dependency injection. |
-| **Retry logic** | Basic error handling with logging. Retry/backoff logic is a potential future enhancement. | Automatic retries on 5xx/network errors: up to 2 retries with backoff delays of 100ms and 300ms. Does NOT retry on 4xx client errors. |
-| **Timer management** | `startQueue()` and `stopQueue()` methods manage the release interval timer. | No timer management methods — unnecessary in a request-scoped execution model. |
+| Aspect | Browser / Node.js (JS SDK) | Server-side (PHP SDK) | Mobile (Android SDK) | Server-side (Ruby SDK) | Mobile (iOS SDK) | Server-side (Python SDK) |
+|---|---|---|---|---|---|---|
+| **Queue flush trigger (non-full batch)** | A timer (`setTimeout`) starts when the first event is enqueued. If the release interval (default: 10 seconds) elapses before the batch fills, the queue is flushed automatically. | No timers. A shutdown handler (`register_shutdown_function`) flushes all remaining events when the request ends. Under PHP-FPM, `fastcgi_finish_request()` sends the HTTP response to the client first, so flushing adds no user-visible latency. | A batch timer flushes while the app is in the foreground. Going to the background triggers an immediate flush; whatever survives is persisted to disk and handed to a WorkManager job that ships it when a network is available. | A lazy background timer (`flush_interval`, default 1s) flushes when the interval elapses before the batch (`event_batch_size`, default 10) fills. A PID-guarded `at_exit` handler flushes whatever remains at process exit. | A batch timer (`eventsReleaseIntervalMs`, default 1s) flushes before the batch (`eventsBatchSize`, default 10) fills. Going to the background flushes the in-memory queue; whatever cannot upload is persisted to a coordinated on-disk file and handed to a background `URLSession` that completes after the app suspends. | The in-process queue releases automatically when `batch_size` (default 10) fills. An opt-in `auto_flush_interval_ms` daemon timer flushes on an interval; a best-effort `atexit` hook flushes whatever remains at interpreter shutdown (not under SIGKILL). |
+| **Release interval** | Configurable (default: 10,000 ms). The timer is started/stopped as events are enqueued and flushed. | Not applicable. Events accumulate during a single request and are sent in one batch at the very end. | Configurable via the `releaseInterval(millis)` builder option. | Configurable via `flush_interval` (seconds). Set it to `nil` to disable the timer entirely (Lambda / CLI), then drive delivery with an explicit `flush`. | Configurable via `eventsReleaseIntervalMs` (milliseconds). App-lifecycle transitions (background / terminate) also force a flush independent of the timer. | Opt-in via `auto_flush_interval_ms` (milliseconds); `None` (the default) disables the timer entirely (Lambda / CLI), then drive delivery with an explicit `core.flush()`. |
+| **HTTP client** | Built-in `HttpClient` utility (uses `fetch`, `XMLHttpRequest`, or equivalent). In browsers, may use `navigator.sendBeacon()` for reliability when the user navigates away. | PSR-18 compatible HTTP client, auto-discovered via `php-http/discovery` or provided via dependency injection. | OkHttp. | Standard-library `Net::HTTP` (zero runtime deps), honoring the usual `http_proxy` / `https_proxy` / `no_proxy` environment conventions. | `URLSession` — a default session for foreground delivery and a background `URLSession` (`BackgroundSessionManager`) for uploads that finish after the app is suspended. | `httpx` (the only runtime dependency); pluggable via the `Transport` Protocol. |
+| **Retry logic** | Basic error handling with logging. Retry/backoff logic is a potential future enhancement. | Automatic retries on 5xx/network errors: up to 2 retries with backoff delays of 100ms and 300ms. Does NOT retry on 4xx client errors. | Failed flushes persist to a durable on-disk queue and reschedule via WorkManager with exponential backoff (10 s base, doubling, capped) — surviving app-kill and reboot. A connectivity callback drains the queue as soon as the network returns. | No inline retry. A failed flush is logged; the next timer tick or batch-size trigger re-attempts delivery, and the bounded queue keeps a sustained outage from growing unbounded. | A failed flush persists the batch to a durable on-disk queue (`CoordinatedFileEventQueueStore`); the background `URLSession` retries after suspension and the next launch recovers any persisted events — surviving app-kill and reboot. | No inline retry in the default `httpx` transport. The release outcome surfaces via the `API_QUEUE_RELEASED` event (`status_code` / `retry_attempts`); re-delivery is driven by the next batch-size or timer trigger. |
+| **Timer management** | `startQueue()` and `stopQueue()` methods manage the release interval timer. | No timer management methods — unnecessary in a request-scoped execution model. | Lifecycle-driven — foreground/background observers manage batching automatically; no manual start/stop. | Threads start lazily on first use and re-arm automatically across `fork` (ForkGuard); `flush` (alias `release_queues`) drains on demand, and `postfork` re-arms manually for exotic setups. | Lifecycle-driven — a `LifecycleObserver` flushes on background (`beginBackgroundTask` buys time before suspension); no manual start/stop. | Daemon threads (opt-in refresh worker + opt-in flush timer) start lazily; `core.flush()` drains on demand and `core.close()` stops the refresh worker and cancels the flush timer (no final flush). |
 
 ## Conclusion
 
@@ -157,4 +157,4 @@ While you don't usually call its methods directly, understanding the `ApiManager
 
 We've now seen how most of the core managers interact and rely on each other. But how do these components signal to each other when something important happens, like when the configuration data has been successfully fetched and the SDK is ready? For internal communication, the SDK uses an event system.
 
-Let's explore this internal notification system next: [EventManager](event-system)!
+Let's explore this internal notification system next: [EventManager](https://github.com/convertcom/python-sdk/wiki/event-system)!

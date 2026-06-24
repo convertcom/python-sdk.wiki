@@ -1,16 +1,16 @@
 # Event System
 
-In [ApiManager](api-communication), we saw how the SDK acts like a messenger, talking to the Convert servers to fetch configuration data and send back tracking reports. This handles communication with the *outside* world.
+In [ApiManager](https://github.com/convertcom/python-sdk/wiki/api-communication), we saw how the SDK acts like a messenger, talking to the Convert servers to fetch configuration data and send back tracking reports. This handles communication with the *outside* world.
 
 But how do different parts *inside* the SDK talk to each other? For example, when the configuration data is fetched successfully, how does the rest of the SDK know "the data is here, we're ready to go!"?
 
 ## The Problem: Internal Announcements
 
-Imagine a large office building (the SDK). Different departments (the Managers like [DataManager](data-management), [ApiManager](api-communication), etc.) are working on their tasks. When one department finishes something important, how do they notify other departments that might need to know?
+Imagine a large office building (the SDK). Different departments (the Managers like [DataManager](https://github.com/convertcom/python-sdk/wiki/data-management), [ApiManager](https://github.com/convertcom/python-sdk/wiki/api-communication), etc.) are working on their tasks. When one department finishes something important, how do they notify other departments that might need to know?
 
-*   The Mail Room ([ApiManager](api-communication)) receives a big package (the project configuration). How does it announce this arrival?
-*   The Decision Desk ([BucketingManager](bucketing-algorithm)) assigns someone to a specific project (buckets a visitor). How can the Logging Department know about this decision to record it?
-*   The Front Desk ([Core](how-convert-works)) needs to know when the *entire* office is officially open for business (SDK is initialized and ready).
+*   The Mail Room ([ApiManager](https://github.com/convertcom/python-sdk/wiki/api-communication)) receives a big package (the project configuration). How does it announce this arrival?
+*   The Decision Desk ([BucketingManager](https://github.com/convertcom/python-sdk/wiki/bucketing-algorithm)) assigns someone to a specific project (buckets a visitor). How can the Logging Department know about this decision to record it?
+*   The Front Desk ([Core](https://github.com/convertcom/python-sdk/wiki/how-convert-works)) needs to know when the *entire* office is officially open for business (SDK is initialized and ready).
 
 They need a structured way to make announcements and for interested departments to listen to those announcements.
 
@@ -23,8 +23,8 @@ It works on a simple **Publish/Subscribe** (or "Pub/Sub") model:
 1.  **Publishing (Firing Events):** When something significant happens, a component uses the `EventManager` to `fire` an event. This is like making an announcement over the intercom. For example:
     *   The `Core` fires the `Ready` event when initialization is complete.
     *   The `Core` fires `ConfigUpdated` when new configuration data is fetched.
-    *   The [Context](visitor-context) fires `Bucketing` when a visitor is assigned to a variation.
-    *   The [Context](visitor-context) fires `Conversion` when `trackConversion` is called.
+    *   The [Context](https://github.com/convertcom/python-sdk/wiki/visitor-context) fires `Bucketing` when a visitor is assigned to a variation.
+    *   The [Context](https://github.com/convertcom/python-sdk/wiki/visitor-context) fires `Conversion` when `trackConversion` is called.
 
 2.  **Subscribing (Listening with `on`):** Other components (or your code) can register interest in specific events using the `on` method. When that event fires, the listener's callback function is executed.
 
@@ -34,7 +34,7 @@ This system allows different parts of the SDK to communicate and react to happen
 
 **1. The `onReady()` Convenience Method:**
 
-The most common way you'll interact with the `EventManager`'s work is indirectly, through the SDK's `onReady()` method (see [Core](how-convert-works)).
+The most common way you'll interact with the `EventManager`'s work is indirectly, through the SDK's `onReady()` method (see [Core](https://github.com/convertcom/python-sdk/wiki/how-convert-works)).
 
 When you create an SDK instance, it starts initializing. Once the initial configuration data is fetched and processed, the `Core` module uses the `EventManager` to fire the `Ready` event. The `onReady()` method had previously set up a listener for this specific event. When the `Ready` event is fired, the listener's callback runs, which resolves the readiness signal, allowing your application code to proceed.
 

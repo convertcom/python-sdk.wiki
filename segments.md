@@ -26,15 +26,15 @@ You interact with the `SegmentsManager` through the Context object:
 
 Default segments are standard dimensions that appear in Convert reports.
 
-```
-context = sdk.createContext("user123", {country: "US"})
+```python Python
+context = core.create_context("user123", visitor_attributes={"country": "US"})
 
-// Set reporting segments
-context.setDefaultSegments({
-    country: "US",
-    browser: "chrome",
-    devices: "desktop",
-    source: "organic",
+# Set reporting segments via set_segments():
+context.set_segments({
+    "country": "US",
+    "browser": "chrome",
+    "devices": "desktop",
+    "source": "organic",
 })
 ```
 
@@ -44,22 +44,26 @@ Only these properties are included in Convert Reports: `browser`, `devices`, `so
 
 Custom segments use rule-based matching against visitor attributes.
 
-```
-// Evaluate which custom segments match this visitor
-matchedSegments = context.runCustomSegments(
+```python Python
+# Returns a typed CustomSegmentsResult (never None); rule_data is an ephemeral
+# per-call overlay, never written back to the visitor's stored attributes:
+result = context.run_custom_segments(
     ["premium-users", "high-value"],
-    {plan: "enterprise", lifetime_value: 5000}
+    rule_data={"plan": "enterprise", "lifetime_value": 5000},
 )
+print(result.matched, result.matched_segment_ids)
 ```
+
+> The Android and iOS SDKs report segments via `setDefaultSegments` / `setCustomSegments`; rule-based `runCustomSegments` evaluation is not part of their public API.
 
 ## Under the Hood: How Segments Are Evaluated
 
 When you call `context.runCustomSegments()`:
 
 1. **Context delegates** to the `SegmentsManager`.
-2. **SegmentsManager** looks up the segment definitions from the [Data Management](data-management) layer by key.
-3. For each segment, it uses the [Rule Evaluation](rule-evaluation) engine to evaluate the segment's rules against the visitor's attributes.
-4. Matched segments are stored via the [Data Management](data-management) layer and returned.
+2. **SegmentsManager** looks up the segment definitions from the [Data Management](https://github.com/convertcom/python-sdk/wiki/data-management) layer by key.
+3. For each segment, it uses the [Rule Evaluation](https://github.com/convertcom/python-sdk/wiki/rule-evaluation) engine to evaluate the segment's rules against the visitor's attributes.
+4. Matched segments are stored via the [Data Management](https://github.com/convertcom/python-sdk/wiki/data-management) layer and returned.
 
 ```mermaid
 sequenceDiagram
@@ -111,8 +115,8 @@ function selectCustomSegments(visitorId, segmentKeys, segmentRule):
 ```
 
 * Iterates through each segment key.
-* Looks up the segment definition from the config via the [Data Management](data-management) layer.
-* Uses the [Rule Evaluation](rule-evaluation) engine to check if the visitor matches the segment rules.
+* Looks up the segment definition from the config via the [Data Management](https://github.com/convertcom/python-sdk/wiki/data-management) layer.
+* Uses the [Rule Evaluation](https://github.com/convertcom/python-sdk/wiki/rule-evaluation) engine to check if the visitor matches the segment rules.
 * Stores matched segments and returns them.
 
 **2. Storing and Retrieving Segments**
@@ -148,5 +152,5 @@ Key takeaways:
 
 1. Segments are important for analyzing A/B test results by visitor characteristics.
 2. Default reporting segments cover standard dimensions (browser, device, source, country, etc.).
-3. Custom segments use rule-based matching via the [Rule Evaluation](rule-evaluation) engine.
-4. Segment data persists alongside other visitor data in the data store managed by the [Data Management](data-management) layer.
+3. Custom segments use rule-based matching via the [Rule Evaluation](https://github.com/convertcom/python-sdk/wiki/rule-evaluation) engine.
+4. Segment data persists alongside other visitor data in the data store managed by the [Data Management](https://github.com/convertcom/python-sdk/wiki/data-management) layer.

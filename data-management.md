@@ -1,6 +1,6 @@
 # Data Management
 
-Welcome back! In the previous chapters, we explored the [Context](visitor-context) object for individual visitors, the [ExperienceManager](experiences-and-variations) for A/B tests, and the [FeatureManager](feature-flags) for feature flags. You might have noticed a pattern: when we asked the SDK to make a decision (like "which variation should user123 see?" or "is dark-mode enabled?"), the managers didn't just guess. They needed information!
+Welcome back! In the previous chapters, we explored the [Context](https://github.com/convertcom/python-sdk/wiki/visitor-context) object for individual visitors, the [ExperienceManager](https://github.com/convertcom/python-sdk/wiki/experiences-and-variations) for A/B tests, and the [FeatureManager](https://github.com/convertcom/python-sdk/wiki/feature-flags) for feature flags. You might have noticed a pattern: when we asked the SDK to make a decision (like "which variation should user123 see?" or "is dark-mode enabled?"), the managers didn't just guess. They needed information!
 
 But where does all this information live? How does the SDK know about your specific experiments, features, targeting rules, and which variation 'user123' was assigned to last time?
 
@@ -14,7 +14,7 @@ The Convert SDK faces a similar challenge. It needs a central place to:
 2.  **Fetch Updates:** Get the latest version of this project setup from the Convert API or use data you provide directly.
 3.  **Remember Visitor Decisions:** If 'user123' is assigned to 'variation-B' of the headline test, the SDK needs to remember this so they see the same headline consistently.
 4.  **Store Visitor Segments:** Keep track of visitor properties or segments that might affect targeting.
-5.  **Provide Data Access:** Allow other managers (like [ExperienceManager](experiences-and-variations) and [FeatureManager](feature-flags)) to easily retrieve the specific information they need.
+5.  **Provide Data Access:** Allow other managers (like [ExperienceManager](https://github.com/convertcom/python-sdk/wiki/experiences-and-variations) and [FeatureManager](https://github.com/convertcom/python-sdk/wiki/feature-flags)) to easily retrieve the specific information they need.
 
 How does the SDK manage this central pool of information?
 
@@ -28,7 +28,7 @@ Its key responsibilities are:
 - **The Index Cards (Visitor State):** It keeps track of visitor-specific information, most importantly:
   - Which variation a visitor has been assigned to for each experience (bucketing decisions).
   - Any relevant visitor segments or properties.
-- **Fetching New Books (Data Retrieval):** It works with the [ApiManager](api-communication) to fetch the latest project configuration from Convert's servers.
+- **Fetching New Books (Data Retrieval):** It works with the [ApiManager](https://github.com/convertcom/python-sdk/wiki/api-communication) to fetch the latest project configuration from Convert's servers.
 - **Checking Books Out (Providing Data):** It offers methods for other managers to look up specific pieces of information (e.g., "get me the details for the 'headline-test' experience" or "find the goal with ID '12345'").
 - **Using a Filing System (Data Persistence):** It can optionally use a `DataStoreManager` (which you can configure) to save and retrieve visitor bucketing information so that decisions persist across sessions or requests.
 
@@ -63,7 +63,7 @@ Let's peek inside the library.
 
 **1. Storing Project Configuration:**
 
-- When the SDK initializes ([Core](architecture-overview)), the [ApiManager](api-communication) fetches the configuration data (a large JSON object) from Convert's servers (if using an `sdkKey`).
+- When the SDK initializes ([Core](https://github.com/convertcom/python-sdk/wiki/architecture-overview)), the [ApiManager](https://github.com/convertcom/python-sdk/wiki/api-communication) fetches the configuration data (a large JSON object) from Convert's servers (if using an `sdkKey`).
 - This data is passed to the `DataManager` and stored internally.
 - The `DataManager` provides helper methods to navigate this large structure efficiently:
   - `getEntitiesList('experiences')`: Returns the array of all experience objects.
@@ -104,9 +104,9 @@ This is where the `DataManager` truly acts as the central coordinator. When the 
 1.  **Check Cache/Store:** `DataManager` first calls its `getData('user123')` method. This checks the internal in-memory cache. If not found there, it asks the `DataStoreManager` (if configured) to check the persistent store for a previously saved decision for 'headline-test' for 'user123'.
 2.  **Return Cached Decision (If Found):** If a valid, previous decision is found, `DataManager` retrieves the corresponding variation details and returns them immediately. Fast path!
 3.  **Fetch Experience Details:** If no decision is cached, `DataManager` retrieves the full definition of the 'headline-test' experience (variations, rules, traffic split) from its stored project configuration.
-4.  **Check Targeting Rules:** It uses the [RuleManager](rule-evaluation) to evaluate the experience's targeting rules (audiences, locations) against the visitor's properties (`visitorProperties`, `locationProperties`).
+4.  **Check Targeting Rules:** It uses the [RuleManager](https://github.com/convertcom/python-sdk/wiki/rule-evaluation) to evaluate the experience's targeting rules (audiences, locations) against the visitor's properties (`visitorProperties`, `locationProperties`).
 5.  **Rules Fail:** If the visitor doesn't meet the targeting criteria, `DataManager` returns a `RuleError`.
-6.  **Perform Bucketing:** If the rules pass, `DataManager` calls the [BucketingManager](bucketing-algorithm). It provides the visitor ID ('user123') and the traffic allocation defined for the variations of 'headline-test'. The `BucketingManager` calculates which variation ID the visitor falls into.
+6.  **Perform Bucketing:** If the rules pass, `DataManager` calls the [BucketingManager](https://github.com/convertcom/python-sdk/wiki/bucketing-algorithm). It provides the visitor ID ('user123') and the traffic allocation defined for the variations of 'headline-test'. The `BucketingManager` calculates which variation ID the visitor falls into.
 7.  **Store New Decision:** `DataManager` receives the chosen variation ID from the `BucketingManager`. It then calls its `putData('user123', { bucketing: { 'headline-test-id': 'chosen-variation-id' } })` method. This saves the decision to the internal cache and also tells the `DataStoreManager` (if present) to save it persistently.
 8.  **Return New Decision:** Finally, `DataManager` retrieves the full details of the chosen variation and returns the `BucketedVariation` object.
 
@@ -207,28 +207,18 @@ The backend audience schema (`AudienceTypeEnum`, and the [Convert Management API
 
 The SDK does **not** see all three types as audiences. The serving config's `ConfigAudienceTypes` enum declares only two values:
 
-```ts
-// @convertcom/js-sdk-types -> ConfigAudienceTypes
-export type ConfigAudienceTypes = 'permanent' | 'transient';
-```
+> The Ruby SDK ships no generated `ConfigAudienceTypes` type (it is stdlib-only, with no code generation) — it reads the audience `type` as the raw `"permanent"` / `"transient"` string from the serving config. The Python SDK generates typed `TypedDict` config shapes, but likewise exposes no dedicated `ConfigAudienceTypes` enum — its `ConfigAudience` `type` field is a plain string read directly from the serving config.
 
-That is because `segmentation` audiences are resolved server-side into a separate entity — `ConfigSegment` (see [Data Model](data-model) → "ConfigSegment"). A single authored `segmentation` audience becomes:
+That is because `segmentation` audiences are resolved server-side into a separate entity — `ConfigSegment` (see [Data Model](https://github.com/convertcom/python-sdk/wiki/data-model) → "ConfigSegment"). A single authored `segmentation` audience becomes:
 
 - A `ConfigSegment` entry, whose rules are evaluated to decide segment membership.
 - An `in_segment` rule inside any audience or experience that previously referenced it, so the SDK still has a way to ask "is this visitor tagged into segment X?".
 
-Segment membership persistence in Fullstack projects depends entirely on the [DataStore](persistent-datastore) — without one, segments are recomputed from scratch each request, same as any other visitor state.
+Segment membership persistence in Fullstack projects depends entirely on the [DataStore](https://github.com/convertcom/python-sdk/wiki/persistent-datastore) — without one, segments are recomputed from scratch each request, same as any other visitor state.
 
 ### The Cadence Filter in DataManager
 
 When `getBucketing` invokes `matchRulesByField`, the DataManager filters the audience list before handing it to the `RuleManager`:
-
-```ts
-// @convertcom/js-sdk-data -> DataManager.matchRulesByField
-audiencesToCheck = audiences.filter(
-  (audience) => !(isBucketed && audience.type === ConfigAudienceTypes.PERMANENT)
-);
-```
 
 The rule is simple:
 
@@ -297,9 +287,9 @@ You've learned:
 1.  Why a central data management component is necessary.
 2.  That `DataManager` stores both project-wide configuration and visitor-specific state.
 3.  How it uses an internal cache and optionally a persistent data store (via `DataStoreManager`) to remember visitor bucketing decisions.
-4.  That it orchestrates the bucketing process by coordinating with the [RuleManager](rule-evaluation) and [BucketingManager](bucketing-algorithm).
-5.  That you typically interact with it _indirectly_ through other managers like [ExperienceManager](experiences-and-variations) and [FeatureManager](feature-flags).
+4.  That it orchestrates the bucketing process by coordinating with the [RuleManager](https://github.com/convertcom/python-sdk/wiki/rule-evaluation) and [BucketingManager](https://github.com/convertcom/python-sdk/wiki/bucketing-algorithm).
+5.  That you typically interact with it _indirectly_ through other managers like [ExperienceManager](https://github.com/convertcom/python-sdk/wiki/experiences-and-variations) and [FeatureManager](https://github.com/convertcom/python-sdk/wiki/feature-flags).
 
-We saw that when rules pass, the `DataManager` relies on the [BucketingManager](bucketing-algorithm) to perform the crucial step of actually assigning a visitor to a specific variation based on traffic percentages. How does that mathematical assignment work?
+We saw that when rules pass, the `DataManager` relies on the [BucketingManager](https://github.com/convertcom/python-sdk/wiki/bucketing-algorithm) to perform the crucial step of actually assigning a visitor to a specific variation based on traffic percentages. How does that mathematical assignment work?
 
-Let's dive into the hashing and allocation logic next: [BucketingManager](bucketing-algorithm)!
+Let's dive into the hashing and allocation logic next: [BucketingManager](https://github.com/convertcom/python-sdk/wiki/bucketing-algorithm)!

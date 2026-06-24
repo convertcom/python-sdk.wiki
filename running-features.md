@@ -1,37 +1,19 @@
 # Running Features
 
-Features are resolved through variations of relevant experiences. When you run a feature, the SDK finds all experiences whose variations include a `fullStackFeature` change linked to that feature, evaluates targeting rules, buckets the visitor, and returns the resolved feature status and variable values. See the [data model](data-model) for the full resolution chain.
+Features are resolved through variations of relevant experiences. When you run a feature, the SDK finds all experiences whose variations include a `fullStackFeature` change linked to that feature, evaluates targeting rules, buckets the visitor, and returns the resolved feature status and variable values. See the [data model](https://github.com/convertcom/python-sdk/wiki/data-model) for the full resolution chain.
 
 ## Run a Single Feature
 
 Returns a single feature's status and variable values for the current visitor.
 
-```javascript JavaScript
-const feature = userContext.runFeature('feature-key');
+```python Python
+from convert_sdk import FeatureStatus
 
-// With attributes and experience filter:
-const feature = userContext.runFeature('feature-key', {
-  locationProperties: { url: '/settings' },
-  visitorProperties: { role: 'admin' },
-  typeCasting: true,
-  experienceKeys: ['specific-experience-key']
-});
-```
-```php PHP
-use ConvertSdk\DTO\BucketedFeature;
-use ConvertSdk\Enums\FeatureStatus;
-use OpenAPI\Client\BucketingAttributes;
-
-/** @var BucketedFeature|null $feature */
-$feature = $context->runFeature('feature-key');
-
-// With attributes and experience filter:
-$feature = $context->runFeature('feature-key', new BucketingAttributes([
-    'locationProperties' => ['url' => '/settings'],
-    'visitorProperties' => ['role' => 'admin'],
-    'typeCasting' => true,
-    'experienceKeys' => ['specific-experience-key'],
-]));
+# Returns FeatureResult | None — None is a normal miss (feature not declared, or
+# the visitor isn't bucketed into a variation carrying it), not an error:
+feature = context.run_feature("feature-key")
+if feature is not None and feature.status is FeatureStatus.ENABLED:
+    headline = feature.variables.get("headline")  # cast to the variable's declared type
 ```
 
 **Parameters:**
@@ -39,7 +21,7 @@ $feature = $context->runFeature('feature-key', new BucketingAttributes([
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | featureKey | string | Yes | The feature's unique key |
-| attributes | object | No | Bucketing attributes (see [creating a user context](visitor-context) for the full attributes reference), plus: |
+| attributes | object | No | Bucketing attributes (see [creating a user context](https://github.com/convertcom/python-sdk/wiki/visitor-context) for the full attributes reference), plus: |
 | | | | `typeCasting` (boolean) -- auto-convert values to the variable's defined type (default: `true`) |
 | | | | `experienceKeys` (string[]) -- limit evaluation to specific experiences only |
 
@@ -47,36 +29,17 @@ $feature = $context->runFeature('feature-key', new BucketingAttributes([
 
 Returns all features with their status and variable values for the current visitor.
 
-```javascript JavaScript
-const features = userContext.runFeatures();
-
-// With attributes:
-const features = userContext.runFeatures({
-  locationProperties: { url: '/dashboard' },
-  visitorProperties: { tier: 'premium' },
-  typeCasting: true
-});
-```
-```php PHP
-use ConvertSdk\DTO\BucketedFeature;
-use OpenAPI\Client\BucketingAttributes;
-
-/** @var BucketedFeature[] $features */
-$features = $context->runFeatures();
-
-// With attributes:
-$features = $context->runFeatures(new BucketingAttributes([
-    'locationProperties' => ['url' => '/dashboard'],
-    'visitorProperties' => ['tier' => 'premium'],
-    'typeCasting' => true,
-]));
+```python Python
+for feature in context.run_features():
+    if feature.status is FeatureStatus.ENABLED:
+        print("enabled:", feature.feature_key)
 ```
 
 **Parameters:**
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| attributes | object | No | Bucketing attributes (see [creating a user context](visitor-context) for the full attributes reference), plus `typeCasting` (boolean, default: `true`) |
+| attributes | object | No | Bucketing attributes (see [creating a user context](https://github.com/convertcom/python-sdk/wiki/visitor-context) for the full attributes reference), plus `typeCasting` (boolean, default: `true`) |
 
 **Returns:** An array of `BucketedFeature` objects.
 
@@ -95,43 +58,17 @@ Each resolved feature is returned as a `BucketedFeature` with the following fiel
 
 End-to-end flow: initialize the SDK, create a user context, run a feature, and check its status and variables.
 
-```javascript JavaScript
-import type {
-  ConvertInterface, ConvertConfig, ContextInterface, BucketedFeature
-} from '@convertcom/js-sdk';
-import ConvertSDK from '@convertcom/js-sdk';
+```python Python
+from convert_sdk import Core, SDKConfig, FeatureStatus
 
-const convertSDK = new ConvertSDK({
-  sdkKey: 'xxx'
-});
+core = Core(SDKConfig(sdk_key="your-sdk-key")).initialize()
 
-convertSDK.onReady().then(() => {
-  const context = convertSDK.createContext('user-unique-id');
-  const feature = context.runFeature('feature-key');
+context = core.create_context("user-unique-id")
+feature = context.run_feature("feature-key")
 
-  if (feature && feature.status === 'enabled') {
-    console.log('Feature is enabled with variables:', feature.variables);
-  }
-});
-```
-```php PHP
-use ConvertSdk\ConvertSDK;
-use ConvertSdk\DTO\BucketedFeature;
-use ConvertSdk\Enums\FeatureStatus;
+# run_feature returns None on a miss (unlike the Ruby/Swift disabled-sentinel):
+if feature is not None and feature.status is FeatureStatus.ENABLED:
+    cta_color = feature.variables.get("ctaColor", "#0066ff")
 
-$sdk = ConvertSDK::create([
-    'sdkKey' => 'your-sdk-key',
-]);
-
-if ($sdk->isReady()) {
-    $context = $sdk->createContext('visitor-unique-id');
-
-    /** @var BucketedFeature|null $feature */
-    $feature = $context->runFeature('feature-key');
-
-    if ($feature !== null && $feature->status === FeatureStatus::Enabled) {
-        echo 'Feature is enabled';
-        print_r($feature->variables);
-    }
-}
+core.close()
 ```

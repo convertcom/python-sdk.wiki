@@ -8,27 +8,21 @@ Once bucketed, the returned `BucketedVariation` object tells you which variation
 
 Evaluate a single experience by its unique key. Returns the bucketed variation if the visitor qualifies, or `null`/`undefined` if they do not.
 
-```javascript JavaScript
-const variation: BucketedVariation = userContext.runExperience('experience-key');
+```python Python
+result = context.run_experience("experience-key")
 
-// With attributes:
-const variation: BucketedVariation = userContext.runExperience('experience-key', {
-  locationProperties: { url: '/' },
-  visitorProperties: { country: 'US' }
-});
-```
-```php PHP
-use ConvertSdk\DTO\BucketedVariation;
-use OpenAPI\Client\BucketingAttributes;
+# Per-call overlays are keyword-only and ephemeral — the context's stored
+# attributes are untouched. Visitor audiences via attributes=, location rules
+# via location_attributes=:
+targeted = context.run_experience(
+    "experience-key",
+    attributes={"country": "US"},
+    location_attributes={"url": "/"},
+)
 
-/** @var BucketedVariation|null $variation */
-$variation = $context->runExperience('experience-key');
-
-// With attributes:
-$variation = $context->runExperience('experience-key', new BucketingAttributes([
-    'locationProperties' => ['url' => '/'],
-    'visitorProperties' => ['country' => 'US'],
-]));
+# A successful bucket enqueues a bucketing/activation event; pass enable_tracking=False
+# (keyword-only, default True) to bucket without reporting it on the wire:
+untracked = context.run_experience("experience-key", enable_tracking=False)
 ```
 
 **Parameters:**
@@ -44,29 +38,17 @@ $variation = $context->runExperience('experience-key', new BucketingAttributes([
 
 Loop through every active experience in the project, evaluate targeting rules for each, and return the selected variation for every experience the visitor qualifies for.
 
-```javascript JavaScript
-const variations: BucketedVariation[] = userContext.runExperiences();
+```python Python
+variations = context.run_experiences()
 
-// With attributes:
-const variations: BucketedVariation[] = userContext.runExperiences({
-  locationProperties: { url: '/pricing' },
-  visitorProperties: { plan: 'pro' },
-  enableTracking: true
-});
-```
-```php PHP
-use ConvertSdk\DTO\BucketedVariation;
-use OpenAPI\Client\BucketingAttributes;
+# Per-call overlays apply identically to run_experiences():
+targeted = context.run_experiences(
+    attributes={"plan": "pro"},
+    location_attributes={"url": "/pricing"},
+)
 
-/** @var BucketedVariation[] $variations */
-$variations = $context->runExperiences();
-
-// With attributes:
-$variations = $context->runExperiences(new BucketingAttributes([
-    'locationProperties' => ['url' => '/pricing'],
-    'visitorProperties' => ['plan' => 'pro'],
-    'enableTracking' => true,
-]));
+# Evaluate without reporting the bucketing events:
+untracked = context.run_experiences(enable_tracking=False)
 ```
 
 **Parameters:**
@@ -101,45 +83,27 @@ The object returned when a visitor is successfully bucketed into an experience v
 | `variationKey` | string | The variation key |
 | `changes` | array | The variation changes (feature change data) |
 
-See the [Data Model](data-model) for the full type definition and how changes map to features.
+See the [Data Model](https://github.com/convertcom/python-sdk/wiki/data-model) for the full type definition and how changes map to features.
 
 ## Complete Example
 
 A full flow: initialize the SDK, create a user context, run an experience, and use the result.
 
-```javascript JavaScript
-import type {
-  ConvertInterface, ConvertConfig, ContextInterface, BucketedVariation
-} from '@convertcom/js-sdk';
-import ConvertSDK from '@convertcom/js-sdk';
+```python Python
+from convert_sdk import Core, SDKConfig
 
-const convertSDK: ConvertInterface = new ConvertSDK({
-  sdkKey: 'xxx'
-} as ConvertConfig);
+# initialize() blocks until config is loaded — no async/ready gate needed:
+core = Core(SDKConfig(sdk_key="your-sdk-key")).initialize()
 
-convertSDK.onReady().then(() => {
-  const context: ContextInterface = convertSDK.createContext('user-unique-id');
-  const variation: BucketedVariation = context.runExperience('experience-key');
-  console.log(variation);
-});
-```
-```php PHP
-use ConvertSdk\ConvertSDK;
-use ConvertSdk\DTO\BucketedVariation;
+context = core.create_context("user-unique-id")
+result = context.run_experience("experience-key")
 
-$sdk = ConvertSDK::create([
-    'sdkKey' => 'your-sdk-key',
-]);
+# A miss returns None — one branch handles both hit and miss:
+variation_key = result.variation_key if result else None
+if variation_key == "treatment":
+    render_treatment()
+else:
+    render_control()  # control, not bucketed, or experience absent
 
-if ($sdk->isReady()) {
-    $context = $sdk->createContext('visitor-unique-id');
-
-    /** @var BucketedVariation|null $variation */
-    $variation = $context->runExperience('experience-key');
-
-    if ($variation !== null) {
-        echo $variation->experienceKey; // 'experience-key'
-        echo $variation->variationKey;  // e.g. 'variation-1'
-    }
-}
+core.close()
 ```

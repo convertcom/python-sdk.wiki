@@ -59,11 +59,15 @@ Other experience types and change types exist in the broader Convert platform (f
 |-----|----------|-------------|
 | [JavaScript SDK](https://github.com/convertcom/javascript-sdk) | JavaScript / TypeScript | `npm install @convertcom/js-sdk` or `yarn add @convertcom/js-sdk` |
 | [PHP SDK](https://github.com/convertcom/php-sdk) | PHP 8.2+ | `composer require convertcom/convertcom-php-sdk` |
+| [Android SDK](https://github.com/convertcom/android-sdk) | Kotlin / Java (minSdk 24) | `implementation("com.convert:sdk-android:+")` from Maven Central |
+| [Ruby SDK](https://github.com/convertcom/ruby-sdk) | Ruby 3.1+ (zero runtime deps) | `gem install convert_sdk` or `bundle add convert_sdk` |
+| [iOS SDK](https://github.com/convertcom/ios-sdk) | Swift 6 (iOS 15+ / macOS 12+ / tvOS 15+) | `.package(url: "https://github.com/convertcom/ios-sdk.git")` (SPM) or `pod 'ConvertSwiftSDK'` |
+| [Python SDK](https://github.com/convertcom/python-sdk) | Python 3.9+ (httpx only) | `pip install convert-python-sdk` |
 
-All Convert Fullstack SDKs share the same architecture, bucketing algorithm (MurmurHash3), and data model. A visitor bucketed into Variation B by the JavaScript SDK will also be bucketed into Variation B by the PHP SDK for the same experience — cross-SDK determinism is guaranteed.
+All Convert Fullstack SDKs share the same architecture, bucketing algorithm (MurmurHash3), and data model. A visitor bucketed into Variation B by the JavaScript SDK will also be bucketed into Variation B by the PHP, Android, Ruby, iOS, or Python SDK for the same experience — cross-SDK determinism is guaranteed.
 
 ## Next Steps
 
-- [Architecture Overview](architecture-overview) — How the SDK is structured internally
-- [Data Model Reference](data-model) — Entity relationships and field definitions
-- [Quickstart Overview](quickstart-overview) — Get running with your first experiment
+- [Architecture Overview](https://github.com/convertcom/python-sdk/wiki/architecture-overview) — How the SDK is structured internally
+- [Data Model Reference](https://github.com/convertcom/python-sdk/wiki/data-model) — Entity relationships and field definitions
+- [Quickstart Overview](https://github.com/convertcom/python-sdk/wiki/quickstart-overview) — Get running with your first experiment
