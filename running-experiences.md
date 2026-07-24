@@ -1,6 +1,6 @@
 # Running Experiences
 
-Running an experience evaluates a visitor against the experience's targeting rules (audiences and locations) and deterministically assigns them to a variation. The SDK uses the visitor's unique ID and a MurmurHash-based bucketing algorithm to ensure the same visitor always sees the same variation, as long as the experience configuration has not changed.
+Running an experience evaluates a visitor against the experience's targeting rules (audiences and locations) and deterministically assigns them to a variation. The SDK uses the visitor's unique ID and a MurmurHash-based bucketing algorithm to ensure the same visitor always sees the same variation. On new experiments you can also ramp total traffic up or down without reshuffling anyone (see [Bucketing Algorithm](https://github.com/convertcom/python-sdk/wiki/bucketing-algorithm)); re-weighting the split between variations is the change that moves visitors.
 
 Once bucketed, the returned `BucketedVariation` object tells you which variation the visitor was assigned to and what changes (feature flags, variables) are associated with it.
 
@@ -37,6 +37,8 @@ untracked = context.run_experience("experience-key", enable_tracking=False)
 ## Run All Active Experiences
 
 Loop through every active experience in the project, evaluate targeting rules for each, and return the selected variation for every experience the visitor qualifies for.
+
+Experiences are evaluated in configuration (creation) order — which matters when one experiment excludes another; see [Mutually Exclusive Experiments](https://github.com/convertcom/python-sdk/wiki/mutual-exclusion). With a debug token set, this call also evaluates draft and paused experiences; see [QA & Preview](https://github.com/convertcom/python-sdk/wiki/qa-and-preview).
 
 ```python Python
 variations = context.run_experiences()

@@ -212,7 +212,7 @@ The SDK does **not** see all three types as audiences. The serving config's `Con
 That is because `segmentation` audiences are resolved server-side into a separate entity — `ConfigSegment` (see [Data Model](https://github.com/convertcom/python-sdk/wiki/data-model) → "ConfigSegment"). A single authored `segmentation` audience becomes:
 
 - A `ConfigSegment` entry, whose rules are evaluated to decide segment membership.
-- An `in_segment` rule inside any audience or experience that previously referenced it, so the SDK still has a way to ask "is this visitor tagged into segment X?".
+- A `bucketed_into_segment` rule inside any audience or experience that previously referenced it, so the SDK still has a way to ask "is this visitor tagged into segment X?".
 
 Segment membership persistence in Fullstack projects depends entirely on the [DataStore](https://github.com/convertcom/python-sdk/wiki/persistent-datastore) — without one, segments are recomputed from scratch each request, same as any other visitor state.
 
@@ -239,9 +239,9 @@ The headline groupings:
 | Input source  | Example rule types                                                                                                                                                                                                                                                                                                                                                              |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Live**      | `url`, `url_with_query`, `query_string`, `query_param`, `fragment`, `hostname`, `protocol`, `element_visible`, `element_contains_text`, `cookie` (reads `document.cookie`), `screen_size`, time rules (`day_of_week`, `hour_of_day`, …), `js_condition`                                                                                                                         |
-| **Persisted** | `source_name`, `medium`, `keyword`, `campaign` (REFERRAL cookie, 6-month TTL), UTM vars, `country`/`region`/`city`/`continent`/`zip_code` (cached on visitor object), `visitor_type`, `visits_count`, `pages_count`, `sessions_count`, `visitor_goals_count`, `in_experience`, `in_variation`, `in_segment`, `browser`, `os`, `browser_language`, `custom_variable`, `page_tag` |
+| **Persisted** | `source_name`, `medium`, `keyword`, `campaign` (REFERRAL cookie, 6-month TTL), UTM vars, `country`/`region`/`city`/`continent`/`zip_code` (cached on visitor object), `visitor_type`, `visits_count`, `pages_count`, `sessions_count`, `visitor_goals_count`, `bucketed_into_experience`, `bucketed_into_experience_key`, `bucketed_into_segment`, `browser`, `os`, `browser_language`, `custom_variable`, `page_tag` |
 
-"Persisted" does not mean permanent — each persisted input has its own TTL and mutation rules. Geo can change if the cache expires or the visitor's IP changes; `visitor_type` flips from NEW to RETURNING at some point; bucketing membership can appear mid-session as other audiences match.
+"Persisted" does not mean permanent — each persisted input has its own TTL and mutation rules. Geo can change if the cache expires or the visitor's IP changes; `visitor_type` flips from NEW to RETURNING at some point; bucketing membership can appear mid-session as the visitor is bucketed into other experiments.
 
 ### Why the Axes Matter: The Common Misconception Trap
 
@@ -263,7 +263,7 @@ This is not a bug; it is the two axes meeting at a point where the customer's me
 
 It is tempting to "fix" this by making `source_name` (and other persisted inputs) read live URL data when evaluated inside a Transient audience. That change would silently strip capability from a broad class of existing use cases, because Transient + Persisted is **how customers tap into the update cadence of persisted values**:
 
-- **Bucketing transitions** — `in_experience` / `in_variation` become true mid-session when another audience matches. Transient re-evaluation picks them up on the next pageview; Permanent would lock them out of this experience forever.
+- **Bucketing transitions** — `bucketed_into_experience` / `bucketed_into_experience_key` become true mid-session as the visitor is bucketed into other experiments. Transient re-evaluation picks them up on the next pageview; Permanent would lock them out of this experience forever.
 - **New → Returning** — `visitor_type` flips at some point in time. Transient catches the transition; Permanent freezes the NEW label.
 - **Custom variables / integration variables** — set by external scripts (CRM sync, login state, loyalty tier, cart-value thresholds). Transient re-reads the latest value.
 - **Geo drift** — cache expiry, travel, VPN changes. Transient tracks the current value.
@@ -274,7 +274,7 @@ It is tempting to "fix" this by making `source_name` (and other persisted inputs
 The separation of cadence from input source is intentional and stable. In particular:
 
 - **The engine will not silently change the input source of a rule based on the audience type that contains it.** A rule that reads persisted state inside a Permanent audience reads the same persisted state inside a Transient audience.
-- **Any change here is a data-integrity change, not a UX change.** Every currently-running Transient audience using `source_name`, `medium`, `campaign`, `keyword`, `in_experience`, `visitor_type`, geo rules, etc. would silently re-bucket its visitors, retroactively polluting in-flight experiment reports. This platform has served this behavior consistently for ~10 years; changes of this kind require product-level review, not patching.
+- **Any change here is a data-integrity change, not a UX change.** Every currently-running Transient audience using `source_name`, `medium`, `campaign`, `keyword`, `bucketed_into_experience`, `visitor_type`, geo rules, etc. would silently re-bucket its visitors, retroactively polluting in-flight experiment reports. This platform has served this behavior consistently for ~10 years; changes of this kind require product-level review, not patching.
 
 Customer-education and authoring-UX problems (e.g. a transient audience combined with a persisted-input rule expecting live behavior) are resolved at the authoring layer — clearer tooltips in the audience builder, rule-picker grouping by input source, or suggesting the Live primitive (`query_string`/`query_param`) when a Transient audience is built around a Persisted traffic-source rule. None of those require changing the engine.
 

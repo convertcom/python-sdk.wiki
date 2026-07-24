@@ -128,6 +128,46 @@ Key implementation notes:
 *   The `seed` provides an additional randomization factor. If not configured, the default seed (9999) is used.
 *   Traffic allocation percentages in the config are 0–100 (representing XX.XX%). They're multiplied by 100 to map to the 0–10000 range.
 
+## Safe Traffic Ramping: The Anchored Layout
+
+The walk above lays each variation's range **end to end** inside the allocated prefix — the "packed" layout. It is fair and deterministic, but it has one sharp edge: if you **raise total traffic while an experiment is live**, every arm's range shifts, and the newly opened traffic falls disproportionately at the open end of the prefix — mostly to the last variation (0 / 17 / 83 in the figure below). The result is a lopsided split of the new traffic (and, without a stored decision, some already-seen visitors could even flip arms).
+
+Convert removes that edge for new experiences with an **anchored** layout. Instead of packing the arms together, it pins each variation at its **cumulative-weight anchor** across the full 0–10000 space and gives it a width equal to its allocation:
+
+```
+totalWeight = sum of allocation over all variations
+if totalWeight == 0: return null      // nothing to bucket into
+cumulativeWeight = 0
+for each variation, in config order:
+    anchor = (cumulativeWeight / totalWeight) * 10000
+    width  = active ? allocation * 100 : 0      // stopped arms keep their anchor, get zero width
+    if anchor <= value < anchor + width:
+        return variationId
+    cumulativeWeight += allocation
+return null   // visitor is not bucketed
+```
+
+Because every arm grows at **its own edge**, raising traffic widens each range in place instead of shoving the others aside:
+
+![Packed vs anchored bucketing: the same visitor hash under two layouts — packing is what skews a mid-flight traffic raise, anchoring does not](images/anchored-vs-packed-bucketing.png)
+
+**What this means for you:**
+
+- **Raising total traffic mid-experiment is safe with no stored state.** No visitor who is already bucketed is reshuffled, and newly admitted visitors split across the variations in proportion to their weights — no single arm absorbs all of the new traffic — because each arm's smaller range is a subset of its larger one.
+- **Lowering total traffic** never reshuffles a visitor to a *different* arm either, but visitors whose hash now falls outside the shrunk ranges drop out of the experiment. If you need those visitors to stay bucketed, keep their decisions in a persistent [DataStore](https://github.com/convertcom/python-sdk/wiki/persistent-datastore).
+- **Don't change the split between variations (their individual weights) mid-experiment.** Re-weighting reshuffles visitors in *any* layout — anchored included. The platform won't stop you, so treat it as a rule: ramp the *total* traffic, not the *mix*.
+- **Cross-SDK determinism is preserved.** The anchored layout uses the same MurmurHash3, the same seed, and the same scaling as before, so a visitor lands in the same variation across the JavaScript, PHP, Python, Ruby, Android, and iOS SDKs.
+
+**Which layout applies:**
+
+New experiences use the anchored layout automatically. Experiences created earlier keep the packed layout, **bit-for-bit** — no visitor in an already-running experiment moves.
+
+![How the SDK selects the layout: new experiences run the anchored pass, existing experiences stay on the unchanged packed layout](images/anchored-layout-selection.png)
+
+> The SDK selects the layout per experience from the **bucketing-contract version** carried in the served config. This is an internal mechanism — you never set it, and it is unrelated to the version of the SDK package you install. Convert stamps every new experience with the current contract.
+
+To ramp an experiment that was created on the older layout, **archive it and relaunch**: the fresh experience is created on the anchored contract and can be ramped safely from then on.
+
 ## Conclusion
 
 The `BucketingManager` is the SDK's deterministic "Sorting Hat". It ensures that visitors are consistently assigned to experiment variations based on the traffic allocation you define.

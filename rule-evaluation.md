@@ -25,6 +25,8 @@ Think of the `RuleManager` as the **bouncer at an exclusive club**. Before anyon
 
 The `RuleManager` does exactly this: it takes visitor data and compares it against a set of predefined rules (often called Audience conditions or Segment rules) using various comparison methods (like "equals", "contains", "less than"). It then returns whether the visitor is a "match" or "no match".
 
+> **Not every rule reads caller-supplied data.** A few rule types resolve their value from state the SDK already maintains rather than from the attributes you pass — for example `bucketed_into_experience_key` (the basis of [Mutually Exclusive Experiments](https://github.com/convertcom/python-sdk/wiki/mutual-exclusion)) and `bucketed_into_segment` read the visitor's stored bucketing and segment decisions. They need no visitor properties from your code; everything else in this guide about matching and combination still applies.
+
 ## How it's Used (The Bouncer Reports to the Manager)
 
 Just like the bouncer doesn't decide the club's *overall* admission policy but just enforces the rules given, the `RuleManager` doesn't act alone. You, as the SDK user, rarely interact with it directly.

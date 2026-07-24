@@ -32,7 +32,7 @@
 ### Experience Not Found
 
 - **Cause:** Incorrect `experienceKey` or experience not defined in the project
-- **Solution:** Verify the `experienceKey` matches exactly. Ensure the experience is `active` (not `draft` or `paused`) and belongs to the correct `environment`.
+- **Solution:** Verify the `experienceKey` matches exactly. Ensure the experience is `active` (not `draft` or `paused`) and belongs to the correct `environment`. To QA a draft or paused experience on purpose, load it with a debug token — see [QA & Preview](https://github.com/convertcom/python-sdk/wiki/qa-and-preview).
 
 ### Feature Not Found
 

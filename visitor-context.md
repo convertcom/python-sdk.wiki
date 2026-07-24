@@ -1,6 +1,6 @@
 # Visitor Context & Properties
 
-A `Context` ties all SDK actions to a specific visitor. A unique visitor ID is required for deterministic bucketing -- as long as the ID and experience configuration remain the same, bucketing stays consistent. To ensure consistency even when configuration changes, provide a [persistent DataStore](https://github.com/convertcom/python-sdk/wiki/persistent-datastore).
+A `Context` ties all SDK actions to a specific visitor. A unique visitor ID is required for deterministic bucketing -- as long as the ID stays the same, bucketing is consistent. On new experiments, ramping total traffic up or down keeps everyone in place too (see [Bucketing Algorithm](https://github.com/convertcom/python-sdk/wiki/bucketing-algorithm)); a [persistent DataStore](https://github.com/convertcom/python-sdk/wiki/persistent-datastore) preserves assignments across the config changes that *do* move visitors, such as re-weighting variations.
 
 ## Creating a User Context
 

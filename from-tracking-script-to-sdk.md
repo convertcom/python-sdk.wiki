@@ -241,7 +241,7 @@ A brief checklist of behaviors you'll re-implement (or accept as unsupported):
 | Consent queue gating | You gate calls behind your consent signal. See Client-Side Experimentation > Consent. |
 | `_conv_q` API (`addListener`, `triggerConversion`, `pushRevenue`, …) | Call SDK methods directly — there is no queue. Event hooks are available via `convertSDK.on(SystemEvents.X, ...)`; see [Event System](https://github.com/convertcom/python-sdk/wiki/event-system). |
 | Visual Editor changes (DOM mutations defined in the UI) | Not delivered to Fullstack-SDK callers. Variation changes in Fullstack are `fullStackFeature` change types — feature variables you read in your code, not pre-baked DOM mutations. See [Data Model > Variation Changes](https://github.com/convertcom/python-sdk/wiki/data-model). |
-| Cross-experience mutual exclusion / experiment groups | Configured in the UI; the SDK respects it when bucketing. No additional code needed. |
+| Cross-experience mutual exclusion / experiment groups | Supported via the `bucketed_into_experience_key` audience rule — target another experiment by key and negate to exclude visitors already bucketed into it. Configured in the UI and evaluated during audience matching (not during bucketing); cross-session exclusion needs a persistent DataStore. See [Mutually Exclusive Experiments](https://github.com/convertcom/python-sdk/wiki/mutual-exclusion). |
 
 ## 5. Putting Trigger Detection in One Place
 
