@@ -3,7 +3,7 @@
 Full Stack projects give you two tools for validating experiments — before and after they go live — without touching production visitors:
 
 - A **debug token** that lets your SDK load the full QA configuration, including draft and paused experiences, so you can build and test against experiments that aren't serving yet.
-- **Preview links** that render one specific variation of one experiment for a stakeholder, bypassing targeting and bucketing entirely and leaving **zero trace** — no tracking events, no visitor-state writes.
+- **Preview links** that render one specific variation of one experiment for a stakeholder — including draft or paused experiments, with **no debug token required** — bypassing targeting and bucketing entirely and leaving **zero trace**: no tracking events, no visitor-state writes.
 
 Both are opt-in. Keep the debug token itself out of production builds (see the warning below); preview links are safe to leave wired up anywhere.
 
@@ -28,6 +28,8 @@ While the token is set, the SDK also lowers its config cache level so QA changes
 ## Preview Links
 
 A preview link renders **one specific variation of one experiment** for whoever opens it — a designer, a PM, a client — regardless of targeting, status, or traffic. It is the Full Stack equivalent of previewing a draft page.
+
+A preview link needs **no debug token**, even for an experiment that isn't serving yet. When the previewed experience isn't in the config the SDK already holds, the SDK fetches just that one experience on demand, so a preview link works on a normal production build for any experiment, whatever its status. The debug token is a separate tool for the broader case — loading *every* draft and paused experience into the config at once for in-code QA (see above).
 
 A preview link carries a single parameter:
 
