@@ -216,14 +216,22 @@ result = context.run_experience(
 Bucketing a visitor enqueues a **bucketing/activation event** so the visitor is
 counted in the experiment's exposure denominator. Pass `enable_tracking=False`
 (keyword-only, default `True`) to evaluate **without** reporting it — bucketing,
-sticky persistence, audience-rule evaluation, and the internal `BUCKETING`
-lifecycle event still fire; only the outbound network enqueue is skipped (useful
-for consent-denied flows or previewing a variation before applying it):
+sticky persistence, and audience-rule evaluation all still run, and the returned
+result is identical; the flag gates tracking only, never evaluation (useful for
+consent-denied flows or previewing a variation before applying it):
 
 ```python
 variation = context.run_experience("homepage-test", enable_tracking=False)
 context.run_experiences(enable_tracking=False)
 ```
+
+Both *reporting* paths are suppressed together: the outbound network enqueue **and**
+the in-process `BUCKETING` lifecycle event. So a subscriber registered through the
+event bus receives nothing for a call you explicitly asked to be silent — if you
+need a decision signal regardless of consent, read the returned result rather than
+subscribing to the event. (This is a deliberate Python/Android choice; the
+JavaScript, PHP, Ruby and iOS SDKs fire their bucketing lifecycle event even when
+the tracking switch is off, because there it sits outside the tracking path.)
 
 > Python's tracking control is **per-call only** — there is no global tracking
 > switch. Leave `enable_tracking` at its `True` default for production traffic, or
