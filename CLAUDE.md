@@ -6,11 +6,11 @@ This directory is the **published, public wiki** for the Python SDK. It contains
 
 - **Shared docs** (lowercase-hyphenated filenames, e.g. `rule-evaluation.md`, `data-management.md`, `segments.md`, `bucketing-algorithm.md`, and everything listed under "Core Concepts (Shared)" / "How-To Guides (Shared)" in `AI_Index.md`) — **Do not edit these files here.** They are synced automatically from a canonical source in a private backend repo (path within that repo: `public/js/tracking/full-stack-docs/`, with `concepts/` and `guides/` subdirs). The same files also appear in the JavaScript and PHP SDK wikis. Any edit made here will be overwritten on the next sync.
 
-  > Caveat at initial commit: the python-sdk has not yet been added to the
-  > backend's `sync-to-wikis.yml` job, so the shared docs in this wiki are
-  > a manual one-time copy. Until the workflow targets `convertcom/python-sdk`,
-  > shared-doc updates will not flow in automatically. Even so, the rule
-  > stands: edit the canonical source in the backend repo, not this wiki.
+  > The sync job targets this wiki: shared-doc updates land here automatically,
+  > and a hand edit made here is overwritten on the next run. The job also
+  > appends any missing shared page to `_Sidebar.md`, so the sidebar nav is not
+  > hand-maintained either — but it never reorders or rewrites existing
+  > entries, and it does not touch `AI_Index.md`.
 
 - **Python-specific docs** (CamelCase filenames, e.g. `Quickstart.md`, `Installation.md`, `Initialization.md`, `Configuration.md`, `CodeExamples.md`, `TypeHints.md`, `Diagnostics.md`, `Extending.md`, `AsyncAndFrameworks.md`, `MigrationFromJavascript.md`, `MigrationFromRest.md`, `ReleaseProcess.md`) — These are Python-only and are edited directly in this wiki.
 

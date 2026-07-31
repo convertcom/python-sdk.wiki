@@ -259,6 +259,35 @@ the application's responsibility.
 - Full endpoint URLs with query strings (reduced to host + path)
 - Raw visitor attribute mappings
 
+`SDKConfig.debug_token` is additionally declared `repr=False`, so a QA token
+cannot leak by printing or logging the config object itself, or through a
+traceback that captures it.
+
+### `WARNING`-level records
+
+Two evaluation paths emit a `WARNING` rather than a diagnostic object, because
+they describe a *setup* problem rather than a per-visitor outcome. Neither
+raises, and neither carries visitor data.
+
+| Situation | What is logged |
+|-----------|----------------|
+| A `set_preview()` call went inert | A `DIAGNOSTIC` record with a closed `preview_<reason>` code — `preview_empty_id`, `preview_unresolvable_experience`, or `preview_unknown_variation` — carrying **only** the target experience id as `entity_key`. Never a visitor id or attributes. |
+| A `bucketed_into_experience_key` rule names an unknown experience | A record naming only the unresolved `target_key`. The visitor is then treated as *not* bucketed into that target, so a negated exclusion dissolves — see [Mutually Exclusive Experiments](mutual-exclusion). |
+
+If a preview link is silently doing nothing, raise the `convert_sdk` logger to
+`WARNING` and read the reason code — that distinguishes an empty id passed
+through (`preview_empty_id`) from a wrong one
+(`preview_unresolvable_experience` / `preview_unknown_variation`). If no record
+appears at all, `set_preview` was never reached: `parse_preview_param` returned
+`None` for a malformed link value and your guard skipped the call.
+
+```python
+import logging
+
+logging.getLogger("convert_sdk").setLevel(logging.WARNING)
+context.set_preview("100342", "999999")   # unknown variation -> WARNING, no forcing
+```
+
 ---
 
 ## Support triage workflow

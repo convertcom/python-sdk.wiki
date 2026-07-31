@@ -1,15 +1,17 @@
 # Extending the SDK
 
 The SDK exposes exactly **three** `@runtime_checkable` `typing.Protocol`s as
-swappable I/O seams. Implementing the methods of a protocol is all that is
-required — no subclassing, no registration. Each has a default adapter the SDK
-wires automatically; you replace only what you need to replace.
+swappable I/O seams, plus **one optional capability Protocol** a transport may
+additionally satisfy. Implementing the methods of a protocol is all that is
+required — no subclassing, no registration. Each seam has a default adapter the
+SDK wires automatically; you replace only what you need to replace.
 
 | Seam | Protocol | Default adapter | Injection point |
 |------|----------|-----------------|-----------------|
 | HTTP transport | `convert_sdk.ports.transport.Transport` | `httpx`-backed `HttpxTransport` | `Core(config, transport=...)` (keyword-only) |
 | Visitor state storage | `convert_sdk.ports.storage.DataStore` | `InMemoryDataStore` (per-process) | `SDKConfig(data_store=...)` (config field) |
 | Lifecycle event bus | `convert_sdk.ports.event_bus.EventBus` | In-process synchronous bus | Internal — observe via `Core.on(...)` |
+| *(optional)* preview fetch | `convert_sdk.ports.transport.SupportsPreviewFetch` | `HttpxTransport` implements it | Same object you pass as `transport=` |
 
 > **There is no logger Protocol.** The logging seam is Python's stdlib
 > `logging` — supply a `logging.Logger` via `SDKConfig.logger`. The SDK emits
@@ -171,6 +173,56 @@ class RetryingTransport:
         self.close()
 ```
 
+### Optional: supporting preview fetch
+
+`Context.set_preview()` can force a variation for an experiment that is **not**
+in the loaded config — a draft or paused one reached through a preview link. To
+resolve it, the SDK asks the transport for that single experience via
+`?exp={experience_id}`.
+
+That capability lives in its own Protocol rather than on `Transport`, because
+adding a required method to a public extension point would break every existing
+custom transport. Implement the one extra method and your transport opts in
+automatically through structural typing:
+
+Taking the `StubTransport` from above and adding one method to it:
+
+```python
+from typing import Any, Dict
+from convert_sdk.ports.transport import Transport, SupportsPreviewFetch
+
+class PreviewCapableStubTransport(StubTransport):
+    def fetch_config_by_experience(
+        self, config, experience_id: str
+    ) -> Dict[str, Any]:
+        """Return the decoded config body scoped to one experience.
+
+        Raise convert_sdk.ConfigLoadError on any transport/HTTP/decode failure —
+        Context.set_preview catches it and degrades to inert-with-warning.
+        """
+        return self._config
+
+transport = PreviewCapableStubTransport(config_payload={...})
+assert isinstance(transport, Transport)             # the required seam
+assert isinstance(transport, SupportsPreviewFetch)  # the optional capability
+```
+
+Subclassing `StubTransport` is just brevity for the example — neither Protocol
+requires a base class. Any object carrying the methods satisfies both.
+
+`Core` duck-checks `isinstance(transport, SupportsPreviewFetch)` before
+attempting the fetch. **Not implementing it is a supported outcome, not an
+error** — the fetch is simply never attempted, and a preview target absent from
+the loaded snapshot degrades to `set_preview`'s inert-with-warning contract. The
+same degradation applies in direct-config (`data=`) mode, where there is no
+remote endpoint to query at all.
+
+The bundled `HttpxTransport` already implements the method. It memoizes each
+resolved `(sdk_key, experience_id)` body process-wide for 60 seconds; a failed
+fetch is never memoized, so a transient error cannot strand a QA session for the
+whole window. If you write your own, caching is your call — the SDK adds none
+around the Protocol.
+
 ---
 
 ## Custom DataStore
@@ -294,10 +346,17 @@ store removes that isolation without any protocol change.
 The SDK stores different types of state under distinct key prefixes so they
 never collide in the shared store:
 
-- Visitor state (attributes + segments): keys built by
+- Visitor state: keys built by
   `convert_sdk.ports.storage.visitor_state_key(visitor_id)` →
   `"state:[\"visitor-001\"]"`
 - Deduplication markers: keys built by the tracking layer, prefixed `"dedup:"`
+
+The visitor-state value is a structured envelope with three independent maps —
+`{"attributes": {...}, "segments": {...}, "bucketing": {...}}` — so a later
+`create_context(visitor_id)` rehydrates stored attributes, default segments, and
+the sticky-bucketing decision map (`{experience_id: variation_id}`) through the
+same key. A store that round-trips JSON-serializable dicts needs no awareness of
+the envelope's shape.
 
 ```python
 from convert_sdk.ports.storage import visitor_state_key

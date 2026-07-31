@@ -10,13 +10,14 @@ Sections:
 1. [Initialization](#initialization)
 2. [Creating a visitor context](#creating-a-visitor-context)
 3. [Experience evaluation](#experience-evaluation)
-4. [Feature evaluation](#feature-evaluation)
-5. [Segments](#segments)
-6. [Conversion tracking](#conversion-tracking)
-7. [Queue control and flush](#queue-control-and-flush)
-8. [Lifecycle event subscription](#lifecycle-event-subscription)
-9. [Diagnostics](#diagnostics)
-10. [Graceful shutdown](#graceful-shutdown)
+4. [Preview links](#preview-links)
+5. [Feature evaluation](#feature-evaluation)
+6. [Segments](#segments)
+7. [Conversion tracking](#conversion-tracking)
+8. [Queue control and flush](#queue-control-and-flush)
+9. [Lifecycle event subscription](#lifecycle-event-subscription)
+10. [Diagnostics](#diagnostics)
+11. [Graceful shutdown](#graceful-shutdown)
 
 ---
 
@@ -227,6 +228,98 @@ context.run_experiences(enable_tracking=False)
 > Python's tracking control is **per-call only** — there is no global tracking
 > switch. Leave `enable_tracking` at its `True` default for production traffic, or
 > your experiment's exposure count goes to zero and you lose the conversion-rate denominator.
+
+### Evaluate without persisting the decision
+
+A successful bucket is written into the visitor's sticky-bucketing map — in
+memory, and through the configured `DataStore` when one is set — so a later call
+for the same experience returns the stored decision instead of re-hashing. Pass
+`enable_storage=False` (keyword-only, default `True`, JS parity with
+`BucketingAttributes.enableStorage`) to skip that write for one call:
+
+```python
+# Evaluate, report the exposure, but leave no stored decision behind:
+context.run_experience("homepage-test", enable_storage=False)
+
+# The two flags are independent — combine them for a fully silent evaluation:
+context.run_experiences(enable_tracking=False, enable_storage=False)
+```
+
+`enable_storage` gates **only** the bucketing-decision write. Unrelated
+persistence — `set_attributes`, `set_segments`, `run_custom_segments` — is
+untouched, and the returned result is identical either way. `run_feature` /
+`run_features` have no such flag: they read the sticky map so a feature stays
+consistent with an already-served decision, but never write to it.
+
+A sticky read-back is also what makes mutually exclusive experiments work across
+requests — see [Mutually Exclusive Experiments](mutual-exclusion).
+
+---
+
+## Preview links
+
+A preview link renders one specific variation of one experiment for whoever
+opens it, bypassing audiences, status, traffic, and bucketing — and recording
+nothing. Your application reads the link parameter and hands the pair to the
+context before the experience renders.
+
+`parse_preview_param` is a pure top-level helper: it parses
+`"{experience_id}.{variation_id}"` and returns a `(str, str)` tuple, or `None`
+for anything malformed (missing dot, more than one dot, an empty or non-numeric
+segment). It never raises, so the guard falls straight through to normal
+behavior:
+
+```python
+from convert_sdk import parse_preview_param
+
+parse_preview_param("100342.200512")   # ("100342", "200512")
+parse_preview_param("100342")          # None — no dot
+parse_preview_param("1.2.3")           # None — more than one dot
+parse_preview_param("abc.200512")      # None — non-numeric segment
+```
+
+`Context.set_preview(experience_id, variation_id)` applies the forced decision.
+Note it takes **ids, not keys** — the same numeric ids the link carries:
+
+```python
+# Flask-style: the query parameter, backed by a short-lived cookie so the
+# preview survives navigation.
+raw = (
+    request.args.get("convert_preview")
+    or request.cookies.get("convert_preview")
+    or ""
+)
+pair = parse_preview_param(raw)
+if pair:
+    context.set_preview(pair[0], pair[1])
+
+variation = context.run_experience("checkout-experiment")   # forced variation
+```
+
+Resolution is **eager**: `set_preview` resolves the experience and validates the
+variation id at call time, not at the next `run_experience`. If the id is not in
+the loaded snapshot, the SDK fetches just that one experience on demand — so a
+preview link works on a normal production build for a draft or paused
+experiment, with no debug token. That on-demand fetch needs a remote-config
+(`sdk_key`) `Core` whose transport supports it, which the bundled transport
+does; see [Extending § supporting preview fetch](Extending#optional-supporting-preview-fetch).
+
+Two behaviors worth designing around:
+
+- **Inert on bad input.** An empty id, an experience that resolves neither
+  locally nor remotely, a failed fetch, or an unknown variation id all degrade
+  to a logged warning with no forcing stored. The call never raises and the
+  visitor sees the normal experience.
+- **Zero trace, whole context.** While a preview is active, *no* bucketing
+  events, *no* conversions, and *no* `DataStore` writes happen — not just for
+  the forced experiment but for every other experience evaluated on that same
+  context. `track_conversion` returns an untracked `ConversionResult`
+  (`tracked is False`). The suppression is per-context: a concurrent
+  non-preview `Context` sharing the same `Core` is unaffected.
+
+For the debug-token path — loading *every* draft and paused experience at once
+for in-code QA — see [Configuration § debug_token](Configuration#debug_token-qa-and-preview)
+and the [QA & Preview](qa-and-preview) guide.
 
 ---
 

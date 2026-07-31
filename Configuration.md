@@ -33,6 +33,7 @@ core = Core(
         # data={"account_id": ...},    # direct/offline mode — XOR with sdk_key=
         environment="production",
         cache_level=None,
+        debug_token=None,              # QA only — never ship a token to production
         transport=TransportConfig(),
         batch_size=10,
         auto_flush_interval_ms=None,
@@ -50,7 +51,8 @@ core = Core(
 | `sdk_key` | `str \| None` | `None` | Convert project SDK key. Used when fetching config remotely over HTTPS. Mutually exclusive with `data`. |
 | `data` | `dict \| None` | `None` | Inline project-config payload for direct/offline initialization. No network call is made. Mutually exclusive with `sdk_key`. |
 | `environment` | `str \| None` | `None` | Optional environment filter. When set, the config route appends `environment={environment}` (JS SDK parity). |
-| `cache_level` | `str \| None` | `None` | Optional cache hint. `"low"` appends `_conv_low_cache=1` to the config route (JS SDK parity). Any other non-`None` value raises `InvalidConfigError`. |
+| `cache_level` | `str \| None` | `None` | Optional cache hint. `"low"` appends `_conv_low_cache=1` to the config route (JS SDK parity). Any other non-`None` value raises `InvalidConfigError`. Setting `debug_token` forces the same parameter on regardless of this field. |
+| `debug_token` | `str \| None` | `None` | Optional experiment-preview debug token. When set, the config route carries `debug_token={value}` **and** a forced `_conv_low_cache=1` (never duplicated when `cache_level="low"` already asks for it) so a QA fetch always bypasses the CDN cache. Sent on the **config route only** — never on the tracking request. Excluded from `repr()`, so it cannot leak through a logged config object. See [QA & Preview](qa-and-preview). |
 | `transport` | `TransportConfig` | `TransportConfig()` | Network settings for config-fetch and tracking delivery. See `TransportConfig` below. |
 | `batch_size` | `int` | `10` | Number of queued tracking events that triggers an automatic batch-size queue release. Must be a positive integer. Mirrors the JS SDK `DEFAULT_BATCH_SIZE`. |
 | `auto_flush_interval_ms` | `int \| None` | `None` | Opt-in periodic-flush interval in milliseconds. `None` keeps the lifecycle **explicit-flush-only** — safe in every runtime. When set, a daemonic `threading.Timer` periodically releases the queue. Must be a positive integer when provided. |
@@ -68,6 +70,7 @@ All validation runs in `SDKConfig.__post_init__` and raises `InvalidConfigError`
 | `sdk_key`, when supplied, must be a non-empty string | "'sdk_key' must be a non-empty string" |
 | `data`, when supplied, must be a `dict` / mapping | "'data' must be a mapping/dict" |
 | `cache_level` must be `None` or `"low"` | "'cache_level' must be one of (None, 'low')" |
+| `debug_token`, when supplied, must be a string | "'debug_token' must be a string or None" |
 | `batch_size` must be a positive integer | "'batch_size' must be a positive integer" |
 | `auto_flush_interval_ms`, when provided, must be a positive integer | "'auto_flush_interval_ms' must be a positive integer or None" |
 
@@ -89,8 +92,45 @@ is inappropriate. A value of `2000` flushes every 2 seconds.
 Both settings interact: whichever trigger fires first releases the queue. A
 `core.flush()` call always works regardless of either setting.
 
-See [Queue Control](queue-control.md) for the full release-trigger matrix and
-per-runtime guidance.
+See [Code Examples § Queue control and flush](CodeExamples#queue-control-and-flush)
+for the release-trigger examples, and [Async and Framework Integrations](AsyncAndFrameworks)
+for per-runtime flush guidance.
+
+### `debug_token` (QA and preview)
+
+`debug_token` widens the config fetch to every non-archived experience — drafts
+and paused ones included — so you can evaluate an experiment before it serves.
+Generate one from a variation's **Preview** panel in the Convert app; a token is
+valid for 24 hours.
+
+```python
+import os
+from convert_sdk import Core, SDKConfig
+
+core = Core(
+    SDKConfig(
+        sdk_key=os.environ["CONVERT_SDK_KEY"],
+        debug_token=os.environ.get("CONVERT_DEBUG_TOKEN"),  # unset in production
+    )
+).initialize()
+```
+
+Three behaviors to know:
+
+- The token rides the **config route only**. It is never attached to the
+  tracking (metrics) request.
+- It forces `_conv_low_cache=1` on that route regardless of `cache_level`, so a
+  QA fetch always bypasses the CDN cache.
+- The field is declared `repr=False`, so the token never appears when a
+  `SDKConfig` is printed, logged, or captured in a traceback.
+
+> **Never ship a debug token to production.** A debug config exposes unreleased
+> experiments, and a run-all `run_experiences()` call will evaluate the drafts it
+> exposed. Keep it behind an environment variable and leave it unset on release.
+
+Previewing a *single* variation for a stakeholder needs no debug token at all —
+see [Code Examples § Preview links](CodeExamples#preview-links) and the
+[QA & Preview](qa-and-preview) guide.
 
 ### `is_direct_config` property
 

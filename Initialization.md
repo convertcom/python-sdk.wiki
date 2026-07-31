@@ -152,7 +152,7 @@ Errors raised during initialization are all subclasses of `ConvertSDKError`:
 
 | Error class | When raised |
 |-------------|-------------|
-| `InvalidConfigError` | Neither `sdk_key` nor `data` provided; both provided; `sdk_key` is empty; `data` is not a dict; `cache_level` invalid; `batch_size` / `auto_flush_interval_ms` invalid |
+| `InvalidConfigError` | Neither `sdk_key` nor `data` provided; both provided; `sdk_key` is empty; `data` is not a dict; `cache_level` invalid; `debug_token` is not a string; `batch_size` / `auto_flush_interval_ms` invalid |
 | `ConfigLoadError` | Network or HTTP error while fetching config with `sdk_key` |
 | `TransportError` | Non-HTTPS `base_url`, or transport construction failure |
 

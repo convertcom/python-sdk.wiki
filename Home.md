@@ -97,8 +97,12 @@ all three. Python-specific adaptations:
   `auto_flush_interval_ms`) are fields on `SDKConfig` directly. There is no
   `TrackingConfig` class.
 - **`Protocol`-based extension.** `Transport`, `DataStore`, and `EventBus` are
-  `@runtime_checkable` Protocols (PEP 544). No subclassing needed — duck-type
-  your own adapter.
+  `@runtime_checkable` Protocols (PEP 544), plus the optional
+  `SupportsPreviewFetch` capability a transport may also satisfy. No subclassing
+  needed — duck-type your own adapter.
+- **Synchronous preview.** `context.set_preview(experience_id, variation_id)`
+  takes positional ids and returns immediately, where the JavaScript SDK's
+  `setPreview` is awaited and takes an input object.
 - **Opt-in background refresh.** Pass `SDKConfig(refresh=RefreshConfig(...))`
   to enable a daemon refresh thread. No daemon thread runs by default.
 - **Sync flush.** `core.flush()` is synchronous. Call it at end-of-request, in
@@ -140,6 +144,8 @@ all three. Python-specific adaptations:
 - [Persistent DataStore](persistent-datastore)
 - [Segments](segments)
 - [Feature Flags](feature-flags)
+- [QA & Preview](qa-and-preview)
+- [Mutually Exclusive Experiments](mutual-exclusion)
 - [Troubleshooting](troubleshooting)
 
 ## Maintainers

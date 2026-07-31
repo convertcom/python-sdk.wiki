@@ -37,6 +37,9 @@ from convert_sdk import (
     # Persistence boundary
     DataStore, InMemoryDataStore,
 
+    # Experiment preview
+    parse_preview_param,
+
     # Error hierarchy
     ConvertSDKError, ConfigError,
     InvalidConfigError, ConfigLoadError,
@@ -46,7 +49,7 @@ from convert_sdk import (
 # ---- submodule paths (stable, not re-exported at top level) ------------------
 from convert_sdk.events import ConversionEventPayload, QueueReleasedPayload
 from convert_sdk.errors import TrackingError, ConversionDataError
-from convert_sdk.ports.transport import Transport
+from convert_sdk.ports.transport import Transport, SupportsPreviewFetch
 from convert_sdk.ports.event_bus import EventBus, EventHandler
 from convert_sdk.ports.storage import DataStore, visitor_state_key
 from convert_sdk.domain.context_state import ContextState
@@ -344,7 +347,8 @@ core.on(LifecycleEvent.API_QUEUE_RELEASED, on_released)
 ## Extension Protocols
 
 Three `@runtime_checkable` `typing.Protocol`s define the SDK's swappable I/O
-seams. No base class is required — any object whose methods match structurally
+seams, plus one optional capability Protocol a transport may additionally
+satisfy. No base class is required — any object whose methods match structurally
 satisfies the protocol and passes `isinstance(obj, Protocol)`.
 
 See [Extending](Extending) for complete injection examples.
@@ -372,6 +376,35 @@ class MyTransport:
 | `__enter__` / `__exit__` | context-manager pair | Required for `isinstance(obj, Transport)` to return `True` |
 
 Injected as a **keyword-only argument on `Core`**: `Core(config, transport=my_transport)`.
+
+### SupportsPreviewFetch
+
+Import path: `convert_sdk.ports.transport.SupportsPreviewFetch`
+
+An **optional** `@runtime_checkable` capability Protocol, separate from
+`Transport` so that adding experiment-preview support was not a breaking change
+for existing custom transports. A transport that also implements this one method
+opts into `Context.set_preview()`'s on-demand `?exp=` fetch automatically.
+
+```python
+from convert_sdk.ports.transport import SupportsPreviewFetch
+
+class MyTransport:
+    # ... the four Transport methods ...
+
+    def fetch_config_by_experience(
+        self, config: "SDKConfig", experience_id: str
+    ) -> dict[str, Any]: ...
+```
+
+| Method | Signature | Description |
+|--------|-----------|-------------|
+| `fetch_config_by_experience` | `(config: SDKConfig, experience_id: str) -> Dict[str, Any]` | Fetch config scoped to one experience via `?exp={id}`; raise `ConfigLoadError` on any transport/HTTP/decode failure |
+
+The bundled `HttpxTransport` already implements it. A transport that does not is
+**not** an error: `Core` duck-checks `isinstance(transport, SupportsPreviewFetch)`
+before attempting the fetch, and a preview target absent from the loaded snapshot
+simply degrades to `set_preview`'s inert-with-warning contract.
 
 ### DataStore
 
@@ -522,6 +555,7 @@ Top-level frozen dataclass. Exactly one of `sdk_key` or `data` must be supplied.
 | `data` | `dict \| None` | `None` | Direct-config mode — no network call |
 | `environment` | `str \| None` | `None` | Non-default environment |
 | `cache_level` | `str \| None` | `None` | `None` or `"low"` |
+| `debug_token` | `str \| None` | `None` | Experiment-preview debug token; config route only, forces low cache, `repr=False` |
 | `transport` | `TransportConfig` | `TransportConfig()` | HTTPS transport settings |
 | `batch_size` | `int` | `10` | Events per batch before auto-release |
 | `auto_flush_interval_ms` | `int \| None` | `None` | Periodic flush interval; `None` = explicit-only |
@@ -565,9 +599,16 @@ These are not re-exported at the top level but are stable for direct import.
 
 `convert_sdk.domain.context_state.ContextState` — frozen dataclass holding
 per-visitor state. Fields: `visitor_id: str`, `snapshot: ConfigSnapshot`,
-`visitor_attributes: Mapping[str, Any]`, `default_segments: Mapping[str, Any]`.
-Immutable rebind helpers: `with_attributes(...)`, `with_segments(...)`,
+`visitor_attributes: Mapping[str, Any]`, `default_segments: Mapping[str, Any]`,
+`bucketing: Mapping[str, str]`. Immutable rebind helpers:
+`with_attributes(...)`, `with_segments(...)`, `with_bucketing(...)`,
 `with_overlay(...)`.
+
+`bucketing` is the sticky-bucketing decision map — `{experience_id:
+variation_id}` — and is a **third distinct** visitor-state field, never merged
+into `visitor_attributes` or `default_segments`. All three mapping fields are
+wrapped in `types.MappingProxyType`; every `with_*` helper shallow-merges and
+returns a fresh `ContextState` rather than mutating.
 
 ### ConfigSnapshot
 
