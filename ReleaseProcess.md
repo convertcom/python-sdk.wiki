@@ -45,6 +45,7 @@ Key guarantees:
 - **Publish-before-release** — the `release` job `needs: [prepare, publish-pypi]`, so a failed PyPI upload skips tagging and the Release; the next qualifying merge retries the same version.
 - **Fork-PR safeguard** — the release jobs are guarded by `github.event.workflow_run.event == 'push'`, so a fork PR's CI run can never trigger a release. **Do not remove this guard.**
 - **Workflow-name coupling (load-bearing)** — `release.yml`'s `workflow_run.workflows` is `['CI']`, which must match `ci.yml`'s `name: CI` exactly. Renaming either side silently breaks releases.
+- **Third-party actions are pinned to a commit SHA**, not a tag — `astral-sh/setup-uv` in `ci.yml` and `release.yml`, and `pypa/gh-action-pypi-publish` in `release.yml`. A tag is mutable, so `@v5` can be repointed at new code by whoever owns that repository; a SHA cannot. `gh-action-pypi-publish` is the one that matters most, because it holds the OIDC identity that uploads to PyPI. GitHub's own `actions/*` (`checkout`, `setup-node`, `upload-artifact`, `download-artifact`) stay on tags — the pinning targets third-party supply chain, not first-party. **Bumping a pinned action means changing the SHA and the trailing `# vN` comment together**; changing only the comment leaves the old code running while the workflow reads as upgraded.
 
 ---
 
