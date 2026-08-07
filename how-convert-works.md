@@ -68,6 +68,6 @@ All Convert Fullstack SDKs share the same architecture, bucketing algorithm (Mur
 
 ## Next Steps
 
-- [Architecture Overview](https://github.com/convertcom/python-sdk/wiki/architecture-overview) — How the SDK is structured internally
-- [Data Model Reference](https://github.com/convertcom/python-sdk/wiki/data-model) — Entity relationships and field definitions
-- [Quickstart Overview](https://github.com/convertcom/python-sdk/wiki/quickstart-overview) — Get running with your first experiment
+- [Architecture Overview](architecture-overview) — How the SDK is structured internally
+- [Data Model Reference](data-model) — Entity relationships and field definitions
+- [Quickstart Overview](quickstart-overview) — Get running with your first experiment

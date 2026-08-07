@@ -17,7 +17,7 @@ That's the whole setup — no code changes. In the served configuration the rule
 
 When the SDK evaluates the gated experiment's audience, it looks up whether the visitor is already bucketed into the target experiment, reading the visitor's stored bucketing decisions. The check is **read-only**: it never buckets the visitor into the target, never writes state, and never sends an event. If the visitor is bucketed into the target, the negated rule fails (excluding them); if they are not, it passes.
 
-Because it evaluates as a normal audience rule — *before* bucketing — it composes cleanly with everything else: it does not change how variations are assigned, and it works identically whether the experiment uses the packed or the anchored [bucketing layout](https://github.com/convertcom/python-sdk/wiki/bucketing-algorithm).
+Because it evaluates as a normal audience rule — *before* bucketing — it composes cleanly with everything else: it does not change how variations are assigned, and it works identically whether the experiment uses the packed or the anchored [bucketing layout](bucketing-algorithm).
 
 ## Order matters
 
@@ -39,7 +39,7 @@ Two consequences to plan for:
 
 Exclusion depends on the target experiment's decision being available when the gated one is evaluated. Within a single context that's automatic. To make exclusion hold **across requests or sessions**, the decision must be durable:
 
-- **JavaScript, PHP, Python, Ruby** — configure a persistent [DataStore](https://github.com/convertcom/python-sdk/wiki/persistent-datastore). Without one, exclusion only holds for what a single instance remembers in memory.
+- **JavaScript, PHP, Python, Ruby** — configure a persistent [DataStore](persistent-datastore). Without one, exclusion only holds for what a single instance remembers in memory.
 - **Android and iOS** — bucketing decisions persist automatically in app-private storage; no DataStore setup is needed.
 
 ## Combine with other targeting
@@ -53,4 +53,4 @@ Keep the exclusion rule as the **sole rule of its audience** and combine at the 
 - **Self-reference** — pointing an experiment's exclusion at its own key is unsupported; avoid it (there is no guard that stops you).
 - **Removed targets** — if the target experiment is archived or deleted (no longer in the served config), the visitor is treated as *not* bucketed into it, so a negated exclusion against it simply stops excluding. Point exclusion rules at experiments that stay live for the duration of the gated one.
 
-See [Rule Evaluation & Targeting](https://github.com/convertcom/python-sdk/wiki/rule-evaluation) for how audience rules are evaluated, and [Requirements](https://github.com/convertcom/python-sdk/wiki/fullstack-constraints) for the full list of Full Stack audience rule types.
+See [Rule Evaluation & Targeting](rule-evaluation) for how audience rules are evaluated, and [Requirements](fullstack-constraints) for the full list of Full Stack audience rule types.

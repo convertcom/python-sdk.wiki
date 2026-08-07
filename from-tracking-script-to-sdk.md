@@ -4,7 +4,7 @@ When you use a Convert SDK directly instead of the classic Convert tracking scri
 
 This page maps Convert UI concepts (goal types, audience rules, location rules, experience types) to the SDK calls and parameters you'd use to replicate them. The mapping is the same across every Convert SDK — JavaScript, PHP, and Ruby today, and the same shape will apply to future SDKs (iOS, Android, etc.) when they ship. Code snippets below are shown side-by-side in JavaScript, PHP, and Ruby where the trigger surface allows; browser-only patterns are explicitly marked.
 
-> **See also:** [Server-Side Experimentation](https://github.com/convertcom/python-sdk/wiki/server-side-experimentation), [Running Experiences](https://github.com/convertcom/python-sdk/wiki/running-experiences), [Tracking Conversions](https://github.com/convertcom/python-sdk/wiki/tracking-conversions), [Rule Evaluation](https://github.com/convertcom/python-sdk/wiki/rule-evaluation).
+> **See also:** [Server-Side Experimentation](server-side-experimentation), [Running Experiences](running-experiences), [Tracking Conversions](tracking-conversions), [Rule Evaluation](rule-evaluation).
 
 ## The Core Shift
 
@@ -79,9 +79,9 @@ These are the most common UI rule types and what to pass. If your rule reference
 | Cookie value | `visitorProperties.<cookieName>` | Read the cookie yourself |
 | Logged-in state | `visitorProperties.isLoggedIn` (boolean) | Your auth state |
 | Plan / tier / role | `visitorProperties.plan`, `visitorProperties.role`, etc. | Your application state |
-| Custom segment | Use `runCustomSegments(['segment-key'], { ...properties })` before bucketing — see [Visitor Context](https://github.com/convertcom/python-sdk/wiki/visitor-context) | n/a |
+| Custom segment | Use `runCustomSegments(['segment-key'], { ...properties })` before bucketing — see [Visitor Context](visitor-context) | n/a |
 
-If your rule uses a value the SDK couldn't evaluate (because the key wasn't in the attributes you passed), the SDK returns a need-more-data `RuleError` (`RuleError.NEED_MORE_DATA` in JS, `RuleError::NeedMoreData` in PHP, `RuleError::NEED_MORE_DATA` in Ruby) — not a `false` match. (The Python SDK instead returns `None` and surfaces the reason through `context.diagnose_experience(key)`, e.g. `DiagnosticReason.AUDIENCE_MISMATCH`.) That's how you tell "the visitor genuinely didn't qualify" from "you forgot to pass the key". The SDK's debug logs surface which keys were missing — see the [Troubleshooting](https://github.com/convertcom/python-sdk/wiki/troubleshooting) page.
+If your rule uses a value the SDK couldn't evaluate (because the key wasn't in the attributes you passed), the SDK returns a need-more-data `RuleError` (`RuleError.NEED_MORE_DATA` in JS, `RuleError::NeedMoreData` in PHP, `RuleError::NEED_MORE_DATA` in Ruby) — not a `false` match. (The Python SDK instead returns `None` and surfaces the reason through `context.diagnose_experience(key)`, e.g. `DiagnosticReason.AUDIENCE_MISMATCH`.) That's how you tell "the visitor genuinely didn't qualify" from "you forgot to pass the key". The SDK's debug logs surface which keys were missing — see the [Troubleshooting](troubleshooting) page.
 
 ### URL parsing detail
 
@@ -96,7 +96,7 @@ Fullstack projects support two experience types. Both use the same `runExperienc
 | `type` field on `ConfigExperience` | What it does | SDK pattern |
 |---|---|---|
 | `a/b_fullstack` | Standard A/B test. Visitor is bucketed into one variation; you render or apply that variation. Goal hits attribute to the bucketed variation. | `runExperience('exp-key')` → check `variation.key` and render accordingly. |
-| `feature_rollout` | Feature flag rollout. Variations represent feature states (enabled/disabled, or per-variant variable values). Goals are typically tied to the feature's effect rather than a variant comparison. | `runFeature('feature-key')` → check `feature.status` (`'enabled'` / `'disabled'`) and read `feature.variables`. See [Running Features](https://github.com/convertcom/python-sdk/wiki/running-features). |
+| `feature_rollout` | Feature flag rollout. Variations represent feature states (enabled/disabled, or per-variant variable values). Goals are typically tied to the feature's effect rather than a variant comparison. | `runFeature('feature-key')` → check `feature.status` (`'enabled'` / `'disabled'`) and read `feature.variables`. See [Running Features](running-features). |
 
 You can run both kinds in the same project. A/B tests use experiment-style reporting; feature rollouts use feature-status reporting.
 
@@ -218,7 +218,7 @@ context.track_conversion(
 )
 ```
 
-Conversion count (unique visitors who converted) is dedup'd by visitor per goal — it stays 1 no matter how many times you fire. By default, though, repeat conversions for the same visitor + goal are dropped **entirely**, including their transaction events — so a returning customer's separate orders won't add to revenue on their own. To accumulate revenue across a visitor's distinct `transactionId` values (while keeping the conversion count at 1), pass `conversionSetting: { forceMultipleTransactions: true }` on each transactional call: the conversion event is still deduped, but the transaction is sent and Convert accumulates revenue by `transactionId`. See [Tracking Conversions](https://github.com/convertcom/python-sdk/wiki/tracking-conversions).
+Conversion count (unique visitors who converted) is dedup'd by visitor per goal — it stays 1 no matter how many times you fire. By default, though, repeat conversions for the same visitor + goal are dropped **entirely**, including their transaction events — so a returning customer's separate orders won't add to revenue on their own. To accumulate revenue across a visitor's distinct `transactionId` values (while keeping the conversion count at 1), pass `conversionSetting: { forceMultipleTransactions: true }` on each transactional call: the conversion event is still deduped, but the transaction is sent and Convert accumulates revenue by `transactionId`. See [Tracking Conversions](tracking-conversions).
 
 ### Engagement goals (time on page, scroll depth)
 
@@ -235,13 +235,13 @@ A brief checklist of behaviors you'll re-implement (or accept as unsupported):
 | Tracking-script behavior | SDK equivalent |
 |---|---|
 | Auto page-view events on every URL change | None — the SDK only fires exposure events on `runExperience` and conversion events on `trackConversion`. If you need a page-view-like signal, fire a dedicated custom goal manually. |
-| Visitor cookie generation + 6-month persistence | You generate and persist the visitor ID. See Client-Side Experimentation and [Server-Side Experimentation](https://github.com/convertcom/python-sdk/wiki/server-side-experimentation) for cookie helpers. |
+| Visitor cookie generation + 6-month persistence | You generate and persist the visitor ID. See Client-Side Experimentation and [Server-Side Experimentation](server-side-experimentation) for cookie helpers. |
 | Cross-domain visitor linking via signal redirects | You plumb the visitor ID across domains yourself (URL parameter on outbound links, or sync server-side). |
 | Audience re-evaluation on SPA navigation | Call `runExperience` / `runExperiences` again with updated `locationProperties` after navigation. |
 | Consent queue gating | You gate calls behind your consent signal. See Client-Side Experimentation > Consent. |
-| `_conv_q` API (`addListener`, `triggerConversion`, `pushRevenue`, …) | Call SDK methods directly — there is no queue. Event hooks are available via `convertSDK.on(SystemEvents.X, ...)`; see [Event System](https://github.com/convertcom/python-sdk/wiki/event-system). |
-| Visual Editor changes (DOM mutations defined in the UI) | Not delivered to Fullstack-SDK callers. Variation changes in Fullstack are `fullStackFeature` change types — feature variables you read in your code, not pre-baked DOM mutations. See [Data Model > Variation Changes](https://github.com/convertcom/python-sdk/wiki/data-model). |
-| Cross-experience mutual exclusion / experiment groups | Supported via the `bucketed_into_experience_key` audience rule — target another experiment by key and negate to exclude visitors already bucketed into it. Configured in the UI and evaluated during audience matching (not during bucketing); cross-session exclusion needs a persistent DataStore. See [Mutually Exclusive Experiments](https://github.com/convertcom/python-sdk/wiki/mutual-exclusion). |
+| `_conv_q` API (`addListener`, `triggerConversion`, `pushRevenue`, …) | Call SDK methods directly — there is no queue. Event hooks are available via `convertSDK.on(SystemEvents.X, ...)`; see [Event System](event-system). |
+| Visual Editor changes (DOM mutations defined in the UI) | Not delivered to Fullstack-SDK callers. Variation changes in Fullstack are `fullStackFeature` change types — feature variables you read in your code, not pre-baked DOM mutations. See [Data Model > Variation Changes](data-model). |
+| Cross-experience mutual exclusion / experiment groups | Supported via the `bucketed_into_experience_key` audience rule — target another experiment by key and negate to exclude visitors already bucketed into it. Configured in the UI and evaluated during audience matching (not during bucketing); cross-session exclusion needs a persistent DataStore. See [Mutually Exclusive Experiments](mutual-exclusion). |
 
 ## 5. Putting Trigger Detection in One Place
 
@@ -285,7 +285,7 @@ The classic tracking script re-evaluates audiences on every URL change. No SDK d
 
 - **Once per session.** Bucket every active experience at app boot, store the result, never re-run. Simplest, but audience rules that depend on URL won't catch SPA navigations into newly-eligible pages.
 - **On every navigation.** Hook your router and call `runExperiences` again with the updated `locationProperties.url`. Catches SPA-eligible audiences correctly. The SDK's in-memory state dedups these re-runs within a single page load, so SPA navigations don't re-fire the exposure event; only a full reload (a new SDK instance) starts fresh and re-fires it once. The server-side metrics processor also dedups by visitor+experience, so reports are unaffected either way — a `DataStore` is what extends the dedup across reloads and sessions to keep the wire clean.
-- **Configure a DataStore.** With a persistent DataStore set on the SDK, the dedup is on the SDK side — re-running `runExperience` reads the cached decision and skips the wire call. This is the recommended approach if you re-run on every navigation. See [Persistent DataStore](https://github.com/convertcom/python-sdk/wiki/persistent-datastore).
+- **Configure a DataStore.** With a persistent DataStore set on the SDK, the dedup is on the SDK side — re-running `runExperience` reads the cached decision and skips the wire call. This is the recommended approach if you re-run on every navigation. See [Persistent DataStore](persistent-datastore).
 
 **Server** — call `runExperience(s)` once per request that needs the decision, with the request's URL and visitor properties. The SDK's batching + per-request shutdown flush handle the event tally; a `DataStore` (database, cache, etc.) is what makes the dedup span across requests for the same visitor.
 

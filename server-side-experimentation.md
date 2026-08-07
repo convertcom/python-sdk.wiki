@@ -4,7 +4,7 @@ Server-side experimentation moves the bucketing decision out of the browser and 
 
 Code samples below are shown in JavaScript, PHP, and Ruby. The shapes (cookie-based visitor ID, request-derived audience/location properties, server-side conversion trigger) translate directly to any other server-capable SDK.
 
-This guide covers the cases that motivate going server-side, the patterns for stable visitor identity, how to bridge a server-side decision to a client that needs to render the variant, and the options for triggering conversions from the server. Nothing here is prescriptive — pick the pattern that fits your stack. For a UI-concept-to-SDK translation reference (audience rule keys, goal trigger recipes, experience types), see [From the Tracking Script to the SDK](https://github.com/convertcom/python-sdk/wiki/from-tracking-script-to-sdk).
+This guide covers the cases that motivate going server-side, the patterns for stable visitor identity, how to bridge a server-side decision to a client that needs to render the variant, and the options for triggering conversions from the server. Nothing here is prescriptive — pick the pattern that fits your stack. For a UI-concept-to-SDK translation reference (audience rule keys, goal trigger recipes, experience types), see [From the Tracking Script to the SDK](from-tracking-script-to-sdk).
 
 ## When Server-Side Makes Sense
 
@@ -55,13 +55,13 @@ def set_convert_cookie(resp):
     return resp
 ```
 
-See [Visitor Context & Properties](https://github.com/convertcom/python-sdk/wiki/visitor-context) for what you can attach to the visitor (visitor properties, default segments) and how they participate in audience evaluation.
+See [Visitor Context & Properties](visitor-context) for what you can attach to the visitor (visitor properties, default segments) and how they participate in audience evaluation.
 
 ## Bucket at the Request Handler
 
 Once you have a context, bucket the experiences relevant to the request. You can bucket every active experience or just the one(s) the current page cares about — whichever keeps the request handler tidy.
 
-> **Important — pass the targeting context yourself.** Server-side, the SDK has no `window`, no `document`, no `navigator`. Every URL, geo, device, browser, UTM, or cookie value your audience and location rules reference has to be derived from the incoming request and passed via `locationProperties` / `visitorProperties`. Omitting a key your rule references means the rule can't evaluate and the visitor isn't bucketed — even if every other condition matched. The full key-by-key mapping is in [From the Tracking Script to the SDK](https://github.com/convertcom/python-sdk/wiki/from-tracking-script-to-sdk).
+> **Important — pass the targeting context yourself.** Server-side, the SDK has no `window`, no `document`, no `navigator`. Every URL, geo, device, browser, UTM, or cookie value your audience and location rules reference has to be derived from the incoming request and passed via `locationProperties` / `visitorProperties`. Omitting a key your rule references means the rule can't evaluate and the visitor isn't bucketed — even if every other condition matched. The full key-by-key mapping is in [From the Tracking Script to the SDK](from-tracking-script-to-sdk).
 
 ```python Python
 # Server-side there is no window/navigator — derive every rule input from the
@@ -95,7 +95,7 @@ If most experiences share the same `visitorProperties`, set them once at context
 
 The bucketing call enqueues an exposure event automatically. In short-lived environments (serverless functions, edge workers, single PHP requests) the SDK flushes the queue at the end of the request via a built-in shutdown hook on PHP and via timers / explicit calls on Node. If your runtime is unusually short-lived (e.g. a Cloudflare Worker), call `releaseQueues()` before the response is sent — see Cloudflare Workers for the edge-specific flush pattern.
 
-See [Running Experiences](https://github.com/convertcom/python-sdk/wiki/running-experiences) for parameters and return-value details.
+See [Running Experiences](running-experiences) for parameters and return-value details.
 
 ## Consent
 
@@ -211,7 +211,7 @@ Common for SSR setups: the server makes the decision (so the SSR markup is consi
 
 ## Persistence Across Sessions
 
-Server-side, persistence usually falls out naturally — your application probably already has a database or session store you can wrap as a `dataStore` for the SDK to read/write bucketing decisions. Provide it at SDK init and the SDK will use it for dedup and for re-using previous bucketing decisions when a visitor returns. See [Persistent DataStore](https://github.com/convertcom/python-sdk/wiki/persistent-datastore) for the interface and examples.
+Server-side, persistence usually falls out naturally — your application probably already has a database or session store you can wrap as a `dataStore` for the SDK to read/write bucketing decisions. Provide it at SDK init and the SDK will use it for dedup and for re-using previous bucketing decisions when a visitor returns. See [Persistent DataStore](persistent-datastore) for the interface and examples.
 
 If you don't pass a `dataStore`, the SDK keeps bucketing state in memory for the lifetime of the current process/request — fine for stateless servers where bucketing is deterministic on every call (same visitor ID → same variation), but goal-dedup state won't carry across requests without persistence.
 

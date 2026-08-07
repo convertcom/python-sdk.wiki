@@ -1,6 +1,6 @@
 # API Communication & Tracking
 
-Welcome back! In [RuleManager](https://github.com/convertcom/python-sdk/wiki/rule-evaluation), we saw how the SDK acts like a bouncer, checking if visitors meet specific criteria before they can participate in an experiment. We've covered how the SDK manages visitors, experiments, features, data, bucketing, and rules internally.
+Welcome back! In [RuleManager](rule-evaluation), we saw how the SDK acts like a bouncer, checking if visitors meet specific criteria before they can participate in an experiment. We've covered how the SDK manages visitors, experiments, features, data, bucketing, and rules internally.
 
 But how does the SDK get the initial setup information (like the details of your experiments and those rules) from Convert's servers? And how does it report back what happened (like which variation a visitor saw, or if they completed a goal)?
 
@@ -19,8 +19,8 @@ Meet the `ApiManager`! Think of it as the **dedicated messenger or communication
 
 Its primary jobs are:
 
-1.  **Fetching the Project Plan (`getConfig`):** When the SDK starts up ([ConvertSDK / Core](https://github.com/convertcom/python-sdk/wiki/architecture-overview)), if you provided an `sdkKey`, the `ApiManager` is responsible for contacting the Convert servers and downloading the necessary project configuration data (all your experiments, features, rules, etc.).
-2.  **Sending Tracking Reports (`enqueue`, `releaseQueue`):** When the SDK makes a decision (like assigning a visitor to a variation using the [BucketingManager](https://github.com/convertcom/python-sdk/wiki/bucketing-algorithm)) or tracks a conversion, the [DataManager](https://github.com/convertcom/python-sdk/wiki/data-management) tells the `ApiManager` about it. The `ApiManager` doesn't send a separate message for every single event. Instead, it acts efficiently:
+1.  **Fetching the Project Plan (`getConfig`):** When the SDK starts up ([ConvertSDK / Core](architecture-overview)), if you provided an `sdkKey`, the `ApiManager` is responsible for contacting the Convert servers and downloading the necessary project configuration data (all your experiments, features, rules, etc.).
+2.  **Sending Tracking Reports (`enqueue`, `releaseQueue`):** When the SDK makes a decision (like assigning a visitor to a variation using the [BucketingManager](bucketing-algorithm)) or tracks a conversion, the [DataManager](data-management) tells the `ApiManager` about it. The `ApiManager` doesn't send a separate message for every single event. Instead, it acts efficiently:
     *   **Collects Messages:** It gathers these small tracking reports into a queue.
     *   **Sends in Batches:** It sends these collected reports back to the Convert tracking servers in batches. This is much more efficient than sending dozens of tiny messages individually.
 
@@ -28,7 +28,7 @@ In short, `ApiManager` handles all the "talking" the SDK needs to do with the ex
 
 ## How it's Used (Mostly Behind the Scenes)
 
-Like several other managers ([ExperienceManager](https://github.com/convertcom/python-sdk/wiki/experiences-and-variations), [BucketingManager](https://github.com/convertcom/python-sdk/wiki/bucketing-algorithm), [RuleManager](https://github.com/convertcom/python-sdk/wiki/rule-evaluation)), you'll **rarely interact directly** with the `ApiManager`. It's mainly used internally by other core components:
+Like several other managers ([ExperienceManager](experiences-and-variations), [BucketingManager](bucketing-algorithm), [RuleManager](rule-evaluation)), you'll **rarely interact directly** with the `ApiManager`. It's mainly used internally by other core components:
 
 *   **By `Core`:** During initialization, the `Core` class uses the `ApiManager`'s `getConfig()` method to fetch the project configuration if an `sdkKey` was provided.
 
@@ -49,7 +49,7 @@ Let's look at the two main tasks: fetching data and sending tracking.
 *   When `Core` calls `apiManager.getConfig()`, the `ApiManager` prepares and sends an HTTP GET request.
 *   **Target:** It sends the request to the Convert configuration endpoint URL. The URL includes identifiers such as the `sdkKey` or `accountId`/`projectId` (e.g., `https://cdn.convert.com/config/YOUR_SDK_KEY` or `https://cdn-4.convertexperiments.com/api/v1/config/{accountId}/{projectId}`).
 *   **Response:** The Convert server responds with a large JSON object containing all the details about your project (experiences, features, audiences, goals, etc.).
-*   **Result:** The `ApiManager` receives this JSON data and passes it back to the `Core`, which then gives it to the [DataManager](https://github.com/convertcom/python-sdk/wiki/data-management) for storage.
+*   **Result:** The `ApiManager` receives this JSON data and passes it back to the `Core`, which then gives it to the [DataManager](data-management) for storage.
 
 ```mermaid
 sequenceDiagram
@@ -157,4 +157,4 @@ While you don't usually call its methods directly, understanding the `ApiManager
 
 We've now seen how most of the core managers interact and rely on each other. But how do these components signal to each other when something important happens, like when the configuration data has been successfully fetched and the SDK is ready? For internal communication, the SDK uses an event system.
 
-Let's explore this internal notification system next: [EventManager](https://github.com/convertcom/python-sdk/wiki/event-system)!
+Let's explore this internal notification system next: [EventManager](event-system)!

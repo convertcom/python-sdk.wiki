@@ -274,7 +274,7 @@ Audiences define visitor targeting rules. In Fullstack projects, all audiences s
 | `id` | string | Unique identifier |
 | `name` | string | Human-readable name |
 | `key` | string | Unique key |
-| `rules` | RuleObject | OR/AND/OR_WHEN rule structure (see [Rule Evaluation](https://github.com/convertcom/python-sdk/wiki/rule-evaluation)) |
+| `rules` | RuleObject | OR/AND/OR_WHEN rule structure (see [Rule Evaluation](rule-evaluation)) |
 
 ### ConfigLocation
 

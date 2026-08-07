@@ -1,6 +1,6 @@
 # Persistent DataStore
 
-By default, the SDK keeps bucketing decisions in memory only. This means each new session (JavaScript) or HTTP request (PHP) recalculates which variation a visitor sees. While the [MurmurHash algorithm](https://en.wikipedia.org/wiki/MurmurHash) ensures deterministic bucketing for the same visitor ID, some changes to a running experiment can still shift a returning visitor to a different variation — adding or removing variations, or re-weighting the split between them. (On new experiments, ramping *total* traffic up or down is safe and needs no DataStore — see [Bucketing Algorithm](https://github.com/convertcom/python-sdk/wiki/bucketing-algorithm).)
+By default, the SDK keeps bucketing decisions in memory only. This means each new session (JavaScript) or HTTP request (PHP) recalculates which variation a visitor sees. While the [MurmurHash algorithm](https://en.wikipedia.org/wiki/MurmurHash) ensures deterministic bucketing for the same visitor ID, some changes to a running experiment can still shift a returning visitor to a different variation — adding or removing variations, or re-weighting the split between them. (On new experiments, ramping *total* traffic up or down is safe and needs no DataStore — see [Bucketing Algorithm](bucketing-algorithm).)
 
 A persistent DataStore solves this by saving bucketing decisions to durable storage. Once a visitor is bucketed, subsequent sessions or requests read the stored assignment instead of recalculating it, keeping the visitor's experience consistent even when the project configuration changes.
 
@@ -102,4 +102,4 @@ Without a DataStore, bucketing decisions live only in memory. With a DataStore, 
 
 In PHP, the default in-memory `ArrayCache` is replaced on each request, so bucketing is recalculated every time. Swapping in a persistent PSR-16 cache (Redis, Memcached, etc.) makes the first request calculate and store the decision, while subsequent requests for the same visitor read it from the cache and skip the computation.
 
-See the SDK configuration options ([JS](https://github.com/convertcom/javascript-sdk/wiki/Configuration) | [PHP](https://github.com/convertcom/php-sdk/wiki/Configuration)) for the full list of initialization parameters, and the [visitor context guide](https://github.com/convertcom/python-sdk/wiki/visitor-context) for details on creating and managing visitor contexts.
+See the SDK configuration options ([JS](https://github.com/convertcom/javascript-sdk/wiki/Configuration) | [PHP](https://github.com/convertcom/php-sdk/wiki/Configuration)) for the full list of initialization parameters, and the [visitor context guide](visitor-context) for details on creating and managing visitor contexts.

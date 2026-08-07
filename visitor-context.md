@@ -1,6 +1,6 @@
 # Visitor Context & Properties
 
-A `Context` ties all SDK actions to a specific visitor. A unique visitor ID is required for deterministic bucketing -- as long as the ID stays the same, bucketing is consistent. On new experiments, ramping total traffic up or down keeps everyone in place too (see [Bucketing Algorithm](https://github.com/convertcom/python-sdk/wiki/bucketing-algorithm)); a [persistent DataStore](https://github.com/convertcom/python-sdk/wiki/persistent-datastore) preserves assignments across the config changes that *do* move visitors, such as re-weighting variations.
+A `Context` ties all SDK actions to a specific visitor. A unique visitor ID is required for deterministic bucketing -- as long as the ID stays the same, bucketing is consistent. On new experiments, ramping total traffic up or down keeps everyone in place too (see [Bucketing Algorithm](bucketing-algorithm)); a [persistent DataStore](persistent-datastore) preserves assignments across the config changes that *do* move visitors, such as re-weighting variations.
 
 ## Creating a User Context
 
@@ -69,7 +69,7 @@ Custom segments represent audiences of type `segmentation`. Use `runCustomSegmen
 | segmentKeys | string[] | Yes | List of segment keys to evaluate |
 | attributes | object / array | No | Key-value pairs used for segment matching (PHP wraps these under a `ruleData` key) |
 
-In Fullstack projects, segments do not persist unless you provide a [DataStore](https://github.com/convertcom/python-sdk/wiki/persistent-datastore). See the [segments concept](https://github.com/convertcom/python-sdk/wiki/segments) for more detail on how segmentation works.
+In Fullstack projects, segments do not persist unless you provide a [DataStore](persistent-datastore). See the [segments concept](segments) for more detail on how segmentation works.
 
 ## Default Segments
 

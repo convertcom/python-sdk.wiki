@@ -27,7 +27,7 @@ Rules are limited to the following types:
 
 Each generic rule must have a unique `key` (a `string`), matched against the visitor properties you pass to the SDK.
 
-The `bucketed_into_experience_key` rule targets another experiment by its `key` and matches on whether the visitor is already bucketed into it — the basis for [mutually exclusive experiments](https://github.com/convertcom/python-sdk/wiki/mutual-exclusion). It reads the visitor's stored bucketing decisions and needs no visitor properties from your code; cross-session exclusion requires a persistent [DataStore](https://github.com/convertcom/python-sdk/wiki/persistent-datastore) (Android and iOS persist automatically).
+The `bucketed_into_experience_key` rule targets another experiment by its `key` and matches on whether the visitor is already bucketed into it — the basis for [mutually exclusive experiments](mutual-exclusion). It reads the visitor's stored bucketing decisions and needs no visitor properties from your code; cross-session exclusion requires a persistent [DataStore](persistent-datastore) (Android and iOS persist automatically).
 
 ## Experiences
 

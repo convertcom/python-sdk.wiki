@@ -32,7 +32,7 @@
 ### Experience Not Found
 
 - **Cause:** Incorrect `experienceKey` or experience not defined in the project
-- **Solution:** Verify the `experienceKey` matches exactly. Ensure the experience is `active` (not `draft` or `paused`) and belongs to the correct `environment`. To QA a draft or paused experience on purpose, load it with a debug token — see [QA & Preview](https://github.com/convertcom/python-sdk/wiki/qa-and-preview).
+- **Solution:** Verify the `experienceKey` matches exactly. Ensure the experience is `active` (not `draft` or `paused`) and belongs to the correct `environment`. To QA a draft or paused experience on purpose, load it with a debug token — see [QA & Preview](qa-and-preview).
 
 ### Feature Not Found
 
@@ -42,7 +42,7 @@
 ### Visitor Not Bucketed (RuleError)
 
 - **Cause:** The visitor's properties or location don't match the experience's audience/location rules
-- **Solution (JS):** Check that the `visitorProperties` and `locationProperties` passed to the method match the rules configured in Convert. See [Rule Evaluation & Targeting](https://github.com/convertcom/python-sdk/wiki/rule-evaluation) for how rules are evaluated.
+- **Solution (JS):** Check that the `visitorProperties` and `locationProperties` passed to the method match the rules configured in Convert. See [Rule Evaluation & Targeting](rule-evaluation) for how rules are evaluated.
 - **Solution (PHP):** Check that the `visitorProperties` and `locationProperties` in `BucketingAttributes` match the rules configured in Convert. The `RuleError` enum has two cases:
   - `RuleError::NoDataFound` -- no matching data for the rule
   - `RuleError::NeedMoreData` -- insufficient data provided to evaluate the rule

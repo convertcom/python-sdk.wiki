@@ -1,6 +1,6 @@
 # Feature Flags
 
-In the [previous concept on ExperienceManager](https://github.com/convertcom/python-sdk/wiki/experiences-and-variations), we learned how the SDK manages A/B tests (or "experiences") where visitors are assigned to different variations. But what if you don't need multiple variations? What if you just want to switch a specific piece of functionality on or off for certain users, like rolling out a new beta feature?
+In the [previous concept on ExperienceManager](experiences-and-variations), we learned how the SDK manages A/B tests (or "experiences") where visitors are assigned to different variations. But what if you don't need multiple variations? What if you just want to switch a specific piece of functionality on or off for certain users, like rolling out a new beta feature?
 
 This is where **Feature Flags** come in, and the SDK has a dedicated manager for them.
 
@@ -17,20 +17,20 @@ Doing this with a full A/B test (`ExperienceManager`) feels like overkill. You d
 
 ## What is `FeatureManager`? Your Feature Control Panel
 
-Think of the `FeatureManager` as the **control panel or switchboard for your website's features**. While the [ExperienceManager](https://github.com/convertcom/python-sdk/wiki/experiences-and-variations) is directing complex A/B tests with different variations, the `FeatureManager` is focused on the simpler task of flipping switches: turning individual features **on** or **off** for specific visitors.
+Think of the `FeatureManager` as the **control panel or switchboard for your website's features**. While the [ExperienceManager](experiences-and-variations) is directing complex A/B tests with different variations, the `FeatureManager` is focused on the simpler task of flipping switches: turning individual features **on** or **off** for specific visitors.
 
 Key jobs of the `FeatureManager`:
 
 1.  **Knows the Features:** It can list all features defined in your Convert project (via methods like `getList()` and `getFeature()`).
 2.  **Checks the Switch:** It can tell you if a specific feature (like "dark-mode") should be *enabled* for a particular visitor (via methods like `isFeatureEnabled()` and `runFeature()`).
 3.  **Provides Configuration:** If a feature is enabled, it can also give you any configuration variables associated with it (e.g., the `themeColor` for Dark Mode).
-4.  **Uses Underlying Logic:** Just like the `ExperienceManager`, it doesn't make decisions in isolation. It relies on the underlying system (especially the [DataManager](https://github.com/convertcom/python-sdk/wiki/data-management)) to figure out if a visitor meets the rules and bucketing criteria set up in Convert experiences that might enable this feature.
+4.  **Uses Underlying Logic:** Just like the `ExperienceManager`, it doesn't make decisions in isolation. It relies on the underlying system (especially the [DataManager](data-management)) to figure out if a visitor meets the rules and bucketing criteria set up in Convert experiences that might enable this feature.
 
 In essence, `FeatureManager` lets you ask: "For this visitor, is feature X turned on?".
 
 ## Using the FeatureManager (via Context)
 
-Similar to experiences, you typically won't use the `FeatureManager` directly. You'll use the convenient methods provided by the visitor's [Context](https://github.com/convertcom/python-sdk/wiki/visitor-context) object.
+Similar to experiences, you typically won't use the `FeatureManager` directly. You'll use the convenient methods provided by the visitor's [Context](visitor-context) object.
 
 Let's check if a visitor should get the "Dark Mode" feature. Assume the feature is identified by the key `'dark-mode'` in your Convert project.
 
@@ -63,8 +63,8 @@ How does the SDK decide if 'dark-mode' is enabled for 'user123'? It's a bit diff
 3.  **FeatureManager Orchestrates:** The `FeatureManager` doesn't do bucketing itself. Instead, it needs to find out if the visitor is bucketed into *any* variation of *any* relevant experience that happens to *enable* the 'dark-mode' feature. It does this using its `runFeatures` helper method.
 4.  **Call `runFeatures`:** The `runFeature` method calls the internal `runFeatures` method, filtering to only consider experiences linked to 'dark-mode'.
 5.  **`runFeatures` Logic:**
-    *   **Get Relevant Experiences:** It asks the [DataManager](https://github.com/convertcom/python-sdk/wiki/data-management) for the list of experiences that *might* affect the 'dark-mode' feature (or all experiences if not filtered).
-    *   **Check Each Experience:** For each relevant experience, it asks the [DataManager](https://github.com/convertcom/python-sdk/wiki/data-management) to perform bucketing for 'user123'. This involves the [RuleManager](https://github.com/convertcom/python-sdk/wiki/rule-evaluation) and [BucketingManager](https://github.com/convertcom/python-sdk/wiki/bucketing-algorithm) we saw in the previous concept.
+    *   **Get Relevant Experiences:** It asks the [DataManager](data-management) for the list of experiences that *might* affect the 'dark-mode' feature (or all experiences if not filtered).
+    *   **Check Each Experience:** For each relevant experience, it asks the [DataManager](data-management) to perform bucketing for 'user123'. This involves the [RuleManager](rule-evaluation) and [BucketingManager](bucketing-algorithm) we saw in the previous concept.
     *   **Examine Variation:** If the visitor is bucketed into a variation for an experience, `runFeatures` inspects that variation's `changes` data.
     *   **Feature Enabled?** It checks if the variation's `changes` explicitly list the 'dark-mode' feature (`feature_id`) as a `FULLSTACK_FEATURE` change type.
     *   **Collect Results:** If it finds *any* variation (across all checked experiences) that enables 'dark-mode' for 'user123', it gathers the feature details (key, status='enabled', variables).
@@ -131,7 +131,7 @@ This method uses the more general `runFeatures` method internally:
 
 This is where the core feature flag evaluation happens:
 
-1.  It gets the relevant experiences from the [DataManager](https://github.com/convertcom/python-sdk/wiki/data-management).
+1.  It gets the relevant experiences from the [DataManager](data-management).
 2.  It loops through each experience and calls the DataManager's `getBucketing` to see which variation the visitor gets (if any).
 3.  Crucially, it inspects the `changes` array within each bucketed variation.
 4.  If a change is of type `FULLSTACK_FEATURE`, it extracts the `feature_id` and checks if it matches the desired feature (if filtering).
@@ -148,8 +148,8 @@ Key takeaways:
 1.  What feature flags are and why `FeatureManager` is useful.
 2.  How to use `isFeatureEnabled` on the context for a simple on/off check.
 3.  How to use `runFeature` on the context to get the feature's status and variables as a `BucketedFeature` object.
-4.  That `FeatureManager` works by checking the results of visitor bucketing across relevant experiences (via the [DataManager](https://github.com/convertcom/python-sdk/wiki/data-management)) to see if any variation enables the target feature.
+4.  That `FeatureManager` works by checking the results of visitor bucketing across relevant experiences (via the [DataManager](data-management)) to see if any variation enables the target feature.
 
-Throughout the last few concepts, we've seen the [ExperienceManager](https://github.com/convertcom/python-sdk/wiki/experiences-and-variations) and `FeatureManager` constantly relying on another component to get experiment data, check rules, and perform bucketing. This central component is the [DataManager](https://github.com/convertcom/python-sdk/wiki/data-management).
+Throughout the last few concepts, we've seen the [ExperienceManager](experiences-and-variations) and `FeatureManager` constantly relying on another component to get experiment data, check rules, and perform bucketing. This central component is the [DataManager](data-management).
 
-Ready to see how the SDK stores and accesses all the project configuration data? Let's dive into the [DataManager](https://github.com/convertcom/python-sdk/wiki/data-management) next!
+Ready to see how the SDK stores and accesses all the project configuration data? Let's dive into the [DataManager](data-management) next!

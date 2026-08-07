@@ -13,7 +13,7 @@ You only need this page if **both** of the following are true:
 1. You are building the tracking request yourself instead of letting a Convert SDK build it for you.
 2. Your HTTP client uses its default User-Agent (for example `node`, `undici`, `axios/X`, `node-fetch/X`, `GuzzleHttp/X`, `python-requests/X`, `Java/X`, `okhttp/X`, `Apache-HttpClient/X`).
 
-If you are using a Convert SDK, the SDK already identifies its traffic correctly and there is nothing extra to do on your side. See [Tracking Conversions](https://github.com/convertcom/python-sdk/wiki/tracking-conversions) for the SDK path.
+If you are using a Convert SDK, the SDK already identifies its traffic correctly and there is nothing extra to do on your side. See [Tracking Conversions](tracking-conversions) for the SDK path.
 
 ## Required: identify your traffic
 
@@ -94,8 +94,8 @@ After your first event lands, open the project's Live Logs in the Convert dashbo
 
 - Confirm the `User-Agent` header on every outbound request contains `ConvertAgent/<version>`. A single missing header is enough for the bot filter to silently drop the request.
 - Confirm `accountId`, `projectId`, `visitorId`, `experienceId`, and `variationId` exactly match values that exist in your project. Events referencing experience IDs that are not in the project's active experiments are rejected downstream.
-- See [Troubleshooting](https://github.com/convertcom/python-sdk/wiki/troubleshooting) for broader diagnostic steps.
+- See [Troubleshooting](troubleshooting) for broader diagnostic steps.
 
 ## When to use an SDK instead
 
-The direct endpoint is the lowest-friction path for languages we do not yet ship an SDK for, or for cases where you want full control over the wire format. For everything else, an SDK handles bucketing, batching, retries, deduplication, and the User-Agent convention automatically. The available SDKs are listed in the [Quickstarts](https://github.com/convertcom/python-sdk/wiki/quickstart-overview).
+The direct endpoint is the lowest-friction path for languages we do not yet ship an SDK for, or for cases where you want full control over the wire format. For everything else, an SDK handles bucketing, batching, retries, deduplication, and the User-Agent convention automatically. The available SDKs are listed in the [Quickstarts](quickstart-overview).

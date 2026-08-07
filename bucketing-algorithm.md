@@ -1,6 +1,6 @@
 # Bucketing Algorithm
 
-In [Data Management](https://github.com/convertcom/python-sdk/wiki/data-management), we learned how the DataManager acts as the central librarian, storing project data and coordinating the process of deciding which variation a visitor sees. When a visitor qualifies for an experiment (rules pass) and hasn't been assigned a variation before, the DataManager asks a specialist to make the final assignment based on traffic percentages.
+In [Data Management](data-management), we learned how the DataManager acts as the central librarian, storing project data and coordinating the process of deciding which variation a visitor sees. When a visitor qualifies for an experiment (rules pass) and hasn't been assigned a variation before, the DataManager asks a specialist to make the final assignment based on traffic percentages.
 
 Let's meet that specialist: the `BucketingManager`.
 
@@ -42,7 +42,7 @@ Who uses it? The DataManager!
 The `getBucketing` flow:
 
 1.  DataManager checks if a decision is already stored for the visitor.
-2.  If not, it checks if the visitor meets the targeting rules using the [RuleManager](https://github.com/convertcom/python-sdk/wiki/rule-evaluation).
+2.  If not, it checks if the visitor meets the targeting rules using the [RuleManager](rule-evaluation).
 3.  **If rules pass**, the DataManager calls the `BucketingManager`. It passes the visitor's ID and the variation traffic splits to the `BucketingManager`'s `getBucketForVisitor` method.
 4.  The `BucketingManager` calculates and returns the chosen variation ID.
 5.  The DataManager stores this decision and returns the variation details.
@@ -154,7 +154,7 @@ Because every arm grows at **its own edge**, raising traffic widens each range i
 **What this means for you:**
 
 - **Raising total traffic mid-experiment is safe with no stored state.** No visitor who is already bucketed is reshuffled, and newly admitted visitors split across the variations in proportion to their weights — no single arm absorbs all of the new traffic — because each arm's smaller range is a subset of its larger one.
-- **Lowering total traffic** never reshuffles a visitor to a *different* arm either, but visitors whose hash now falls outside the shrunk ranges drop out of the experiment. If you need those visitors to stay bucketed, keep their decisions in a persistent [DataStore](https://github.com/convertcom/python-sdk/wiki/persistent-datastore).
+- **Lowering total traffic** never reshuffles a visitor to a *different* arm either, but visitors whose hash now falls outside the shrunk ranges drop out of the experiment. If you need those visitors to stay bucketed, keep their decisions in a persistent [DataStore](persistent-datastore).
 - **Don't change the split between variations (their individual weights) mid-experiment.** Re-weighting reshuffles visitors in *any* layout — anchored included. The platform won't stop you, so treat it as a rule: ramp the *total* traffic, not the *mix*.
 - **Cross-SDK determinism is preserved.** The anchored layout uses the same MurmurHash3, the same seed, and the same scaling as before, so a visitor lands in the same variation across the JavaScript, PHP, Python, Ruby, Android, and iOS SDKs.
 
@@ -183,4 +183,4 @@ Key takeaways:
 
 Now we understand how the SDK assigns variations fairly *after* deciding a visitor qualifies. But how does it check those initial qualification rules — things like "only show this experiment to visitors using Chrome" or "only target users in Canada"? That's the job of the RuleManager.
 
-Let's explore how the SDK evaluates targeting conditions: [Rule Evaluation & Targeting](https://github.com/convertcom/python-sdk/wiki/rule-evaluation)
+Let's explore how the SDK evaluates targeting conditions: [Rule Evaluation & Targeting](rule-evaluation)

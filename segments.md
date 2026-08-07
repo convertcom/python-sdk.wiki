@@ -61,9 +61,9 @@ print(result.matched, result.matched_segment_ids)
 When you call `context.runCustomSegments()`:
 
 1. **Context delegates** to the `SegmentsManager`.
-2. **SegmentsManager** looks up the segment definitions from the [Data Management](https://github.com/convertcom/python-sdk/wiki/data-management) layer by key.
-3. For each segment, it uses the [Rule Evaluation](https://github.com/convertcom/python-sdk/wiki/rule-evaluation) engine to evaluate the segment's rules against the visitor's attributes.
-4. Matched segments are stored via the [Data Management](https://github.com/convertcom/python-sdk/wiki/data-management) layer and returned.
+2. **SegmentsManager** looks up the segment definitions from the [Data Management](data-management) layer by key.
+3. For each segment, it uses the [Rule Evaluation](rule-evaluation) engine to evaluate the segment's rules against the visitor's attributes.
+4. Matched segments are stored via the [Data Management](data-management) layer and returned.
 
 ```mermaid
 sequenceDiagram
@@ -115,8 +115,8 @@ function selectCustomSegments(visitorId, segmentKeys, segmentRule):
 ```
 
 * Iterates through each segment key.
-* Looks up the segment definition from the config via the [Data Management](https://github.com/convertcom/python-sdk/wiki/data-management) layer.
-* Uses the [Rule Evaluation](https://github.com/convertcom/python-sdk/wiki/rule-evaluation) engine to check if the visitor matches the segment rules.
+* Looks up the segment definition from the config via the [Data Management](data-management) layer.
+* Uses the [Rule Evaluation](rule-evaluation) engine to check if the visitor matches the segment rules.
 * Stores matched segments and returns them.
 
 **2. Storing and Retrieving Segments**
@@ -152,5 +152,5 @@ Key takeaways:
 
 1. Segments are important for analyzing A/B test results by visitor characteristics.
 2. Default reporting segments cover standard dimensions (browser, device, source, country, etc.).
-3. Custom segments use rule-based matching via the [Rule Evaluation](https://github.com/convertcom/python-sdk/wiki/rule-evaluation) engine.
-4. Segment data persists alongside other visitor data in the data store managed by the [Data Management](https://github.com/convertcom/python-sdk/wiki/data-management) layer.
+3. Custom segments use rule-based matching via the [Rule Evaluation](rule-evaluation) engine.
+4. Segment data persists alongside other visitor data in the data store managed by the [Data Management](data-management) layer.

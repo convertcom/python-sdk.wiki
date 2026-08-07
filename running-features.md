@@ -1,6 +1,6 @@
 # Running Features
 
-Features are resolved through variations of relevant experiences. When you run a feature, the SDK finds all experiences whose variations include a `fullStackFeature` change linked to that feature, evaluates targeting rules, buckets the visitor, and returns the resolved feature status and variable values. See the [data model](https://github.com/convertcom/python-sdk/wiki/data-model) for the full resolution chain.
+Features are resolved through variations of relevant experiences. When you run a feature, the SDK finds all experiences whose variations include a `fullStackFeature` change linked to that feature, evaluates targeting rules, buckets the visitor, and returns the resolved feature status and variable values. See the [data model](data-model) for the full resolution chain.
 
 ## Run a Single Feature
 
@@ -21,7 +21,7 @@ if feature is not None and feature.status is FeatureStatus.ENABLED:
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | featureKey | string | Yes | The feature's unique key |
-| attributes | object | No | Bucketing attributes (see [creating a user context](https://github.com/convertcom/python-sdk/wiki/visitor-context) for the full attributes reference), plus: |
+| attributes | object | No | Bucketing attributes (see [creating a user context](visitor-context) for the full attributes reference), plus: |
 | | | | `typeCasting` (boolean) -- auto-convert values to the variable's defined type (default: `true`) |
 | | | | `experienceKeys` (string[]) -- limit evaluation to specific experiences only |
 
@@ -39,7 +39,7 @@ for feature in context.run_features():
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| attributes | object | No | Bucketing attributes (see [creating a user context](https://github.com/convertcom/python-sdk/wiki/visitor-context) for the full attributes reference), plus `typeCasting` (boolean, default: `true`) |
+| attributes | object | No | Bucketing attributes (see [creating a user context](visitor-context) for the full attributes reference), plus `typeCasting` (boolean, default: `true`) |
 
 **Returns:** An array of `BucketedFeature` objects.
 
