@@ -81,8 +81,6 @@ A merge whose commits are all no-release types runs the workflow, determines no 
 | Dependency bounds | uv lower + upper | Both edges must pass (see below) |
 | Build | `uv build` | Wheel + sdist must build cleanly |
 
-Note: pytest is pinned to `8.4.x` in `pyproject.toml` because pytest 9 drops Python 3.9 support, which is the lower edge of the CI matrix.
-
 Reproduce the local gates in one shot:
 
 ```bash
@@ -91,6 +89,21 @@ uv run python scripts/verify_release.py
 ```
 
 `verify_release.py` exits non-zero if any gate fails and prints a per-gate PASS/FAIL summary. It is the maintainer's local mirror of CI (Ruff, mypy, pytest + coverage floors, evaluation coverage, parity, `uv build`).
+
+### pytest is split on an environment marker, not pinned to one line
+
+The `dev` dependency group in `pyproject.toml` declares pytest twice:
+
+```toml
+"pytest>=9.0.3,<10; python_version >= '3.10'",
+"pytest>=8.4,<8.5; python_version < '3.10'",
+```
+
+GHSA-6w46-j5rx-g56g / CVE-2025-71176 — pytest's insecure temporary directory, where the `pytest-of-{user}` path under the system temp dir is predictable and can be pre-created or symlinked by another local user — affects every pytest release up to 9.0.2 and is fixed only in 9.0.3. pytest 9 requires Python >=3.10, while the test matrix floor is 3.9, so **no single specifier is both patched and installable across the matrix.** The marker takes the patched line everywhere it can run (3.10–3.13) and falls back to the last 3.9-compatible line on the bottom cell only.
+
+The 3.9 cell therefore carries a moderate, local-vector, dev-only advisory that no upstream release can clear. pytest never ships: the wheel target is `src/convert_sdk` and `httpx` is the only runtime dependency, so the exposure is bounded to the runner executing the suite.
+
+> **Do not collapse the two specifiers back into `pytest>=8.4,<8.5`** — that reintroduces the CVE on *every* cell. The correct collapse is `pytest>=9.0.3`, and only once the SDK's own `requires-python` floor moves to 3.10. `pyproject.toml` and [`TESTING.md`](https://github.com/convertcom/python-sdk/blob/main/TESTING.md) carry the same instruction next to the specifiers; keep all three in step.
 
 ---
 
@@ -172,6 +185,16 @@ Run off `main` (e.g. on a feature branch), `semantic-release` prints a message l
 
 If you see `Cannot find module '<preset>'`, confirm `.yarnrc.yml` contains `nodeLinker: node-modules` (the dynamic preset import must be able to walk `node_modules/`).
 
+### The Node toolchain is pinned, and `corepack enable` alone is not the pin
+
+`package.json` (the private `convert-python-sdk-release-tooling` manifest — dev-only; no Node artifact reaches the wheel or sdist) carries a `packageManager` field pinning `yarn@4.18.0` with its SHA-512 integrity hash. That field is what makes `corepack enable` resolve **Yarn 4**. Without it Corepack has nothing to resolve and falls through to its own default, Yarn Classic 1.x — which cannot read the Berry `__metadata`-dialect `yarn.lock`, so it re-resolves every dependency from the `package.json` semver ranges and writes its own lockfile, treats `--immutable` as an unknown no-op flag, and never reads `.yarnrc.yml` at all. The committed lockfile and the pin are written together by `corepack use yarn@<version>` and must move together: a Yarn 4 minor older than the one that wrote the lockfile rejects it as needing modification.
+
+### Minimum release age on the Node tooling
+
+`.yarnrc.yml` also sets `npmMinimalAgeGate: 4320` (minutes — three days), so an install refuses any dependency version published less than three days ago. It is a supply-chain guard: smash-and-grab malware in a compromised package is usually yanked within hours, so simply refusing to be first blocks most of it. The value matches the gate in the JavaScript SDK.
+
+Unlike that repo there is **no `npmPreapprovedPackages` exemption list**, and none is needed: this project has no internal npm dependencies — the SDK ships via PyPI and the only Node packages here are release tooling — so nothing in Convert's own release chain can stall behind a freshly-published package. If `yarn install --immutable` refuses a version, that version is younger than the floor: wait it out or resolve to an older one. Do not lower the gate to unblock an install.
+
 ---
 
 ## Triggering a release
@@ -235,7 +258,9 @@ PyPI does not allow replacing or overwriting an already-published version. To re
 | Publish job hangs / never starts | `pypi` Environment has a required reviewer or wait timer | Remove all required reviewers and wait timers from the `pypi` environment |
 | GitHub Release / tag missing after a successful publish | The `release` job failed (e.g. `prepareCmd` stamp) | Re-check the `release` job logs; the version is already on PyPI, so ship a forward `fix:` to advance |
 | `yarn release:dry-run` says "not triggered in a known release branch" | Running off `main` | Expected off `main` — this is informational, not an error |
-| `Cannot find module '<preset>'` | `.yarnrc.yml` linker wrong | Ensure `.yarnrc.yml` is `nodeLinker: node-modules` |
+| `Cannot find module '<preset>'` | `.yarnrc.yml` linker wrong | Ensure `.yarnrc.yml` contains `nodeLinker: node-modules` (it also carries `npmMinimalAgeGate` — keep both) |
+| `yarn install --immutable` refuses a dependency version | The `npmMinimalAgeGate` floor — that version is less than three days old | Expected. Wait it out or resolve to an older version; do not lower the gate |
+| Corepack downloads Yarn 1.x, or `yarn.lock` is rewritten during a release | `packageManager` pin missing or mismatched in `package.json` | Restore it with `corepack use yarn@<version>` — Yarn Classic cannot read the Berry lockfile, silently re-resolves every dependency, and ignores both `--immutable` and `.yarnrc.yml` |
 | Project coverage < 85% | New code without tests | Add tests; never lower the floor |
 | `evaluation/` coverage < 95% | New evaluation code without tests | Add tests to `tests/` covering the new paths |
 | Parity gate fails | JS contract drift on a critical field | Fix the Python implementation, never the fixture; see parity workflow above |
