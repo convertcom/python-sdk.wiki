@@ -63,7 +63,7 @@ result = context.track_conversion(
 # (QUEUED / DEDUPLICATED / GOAL_NOT_FOUND) instead of catching exceptions.
 ```
 
-When `conversionData` is present, the SDK sends **two events**: a conversion event and a transaction event containing the goal data.
+When `conversionData` is present, the SDK sends **two events**: a conversion event and a transaction event containing the goal data. `transactionId` identifies that transaction event and belongs to it alone — it carries no meaning on the conversion event, and is only ever read from the transaction event.
 
 ## Force Multiple Transactions
 
