@@ -4,7 +4,7 @@ Most integrations use one of the Convert SDKs to send tracking events. If you ca
 
 This page covers what the request needs to look like and the one Convert-specific requirement that has no equivalent on the SDK path: identifying your traffic with a `User-Agent` header so the tracking server does not treat your requests as bot traffic.
 
-> Prefer to try it interactively? The [Send Tracking](/reference/sendtrackingevents) page in the API Reference has a Try It panel that submits a real request to the live endpoint, with the required header pre-filled.
+> Prefer to try it interactively? The [Sdk-Key Send Tracking](/reference/sendtrackingeventssdkkey) page in the API Reference has a Try It panel that submits a real request to the live endpoint, with the required header pre-filled.
 
 ## When this applies
 
