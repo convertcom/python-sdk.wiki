@@ -25,9 +25,13 @@ three complementary mechanisms:
 | Method | Returns | What it resolves against |
 |--------|---------|--------------------------|
 | `context.diagnose_experience(key)` | `ExperienceDiagnostic` | experiences in the loaded config |
-| `context.diagnose_feature(key)` | `FeatureDiagnostic` | features in the loaded config |
+| `context.diagnose_feature(key, experience_keys=...)` | `FeatureDiagnostic` | features in the loaded config, optionally narrowed to the experiences you name |
 | `context.diagnose_goal(goal_key)` | `GoalDiagnostic` | goals in the loaded config |
 | `context.diagnose_entity(entity_type, key)` | `EntityDiagnostic` | any config entity by type + key |
+
+`diagnose_feature` takes `experience_keys=` so a diagnosis can be run against the same narrowed set
+as the call it is explaining. It does **not** take `type_casting=`: a diagnostic returns a reason and
+no variables, so the flag could not change its verdict.
 
 Every diagnostic is a **frozen dataclass** with four members:
 
