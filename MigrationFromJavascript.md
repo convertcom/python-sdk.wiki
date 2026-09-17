@@ -15,8 +15,8 @@ If you know the Convert FullStack **JavaScript SDK**, the Python SDK will feel c
 | `await context.setPreview({ experienceId, variationId })` | `context.set_preview(experience_id, variation_id)` | **Synchronous and positional** — no `await`, no input object. Resolution is eager in both SDKs. Takes ids, not keys. |
 | `parsePreviewParam(value)` | `parse_preview_param(value)` | Same top-level helper, same contract; returns a `(str, str)` tuple or `None` instead of an object or `null`. |
 | `{ debugToken }` | `SDKConfig(debug_token=...)` | Same config-route-only semantics and forced cache bypass. Python additionally declares the field `repr=False` so it never appears in a printed config. |
-| `context.runFeature(key, opts)` | `context.run_feature(key)` | Returns typed `FeatureResult \| None`; variables cast to declared types. |
-| `context.runFeatures(opts)` | `context.run_features()` | Returns `list[FeatureResult]`. |
+| `context.runFeature(key, opts)` | `context.run_feature(key, experience_keys=..., type_casting=...)` | Returns typed `FeatureResult \| None`; variables cast to declared types. Both controls are keyword-only. JS's `enableTracking` and `enableStorage` are **not** accepted here — the feature path neither reports nor persists. |
+| `context.runFeatures(opts)` | `context.run_features(experience_keys=..., type_casting=...)` | Returns `list[FeatureResult]`. Narrowing does not shrink the roster: an excluded carrier yields a disabled feature, not a missing one. |
 | `context.trackConversion(key, data)` | `context.track_conversion(key, revenue=..., conversion_data=...)` | Returns `ConversionResult`; unknown goal is never an exception. |
 | `context.setDefaultSegments(segments)` | `context.set_segments(segments)` | Persists default segments, kept strictly separate from `set_attributes`. |
 | `context.runCustomSegments(keys, attrs)` | `context.run_custom_segments(keys, rule_data=...)` | Returns typed `CustomSegmentsResult`. |
