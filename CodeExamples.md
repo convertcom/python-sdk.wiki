@@ -368,8 +368,28 @@ for f in context.run_features():
     print(f.feature_key, f.status.value, dict(f.variables))
 ```
 
-Both `run_feature` and `run_features` accept `attributes=` and
-`location_attributes=` overlays, identical to the experience methods.
+Both `run_feature` and `run_features` accept `attributes=` and `location_attributes=` overlays, and
+two controls of their own:
+
+```python
+# narrow which experiences may carry the feature
+feature = context.run_feature("checkout-banner", experience_keys=["checkout-test"])
+
+# return each variable as the config stores it, uncast
+feature = context.run_feature("checkout-banner", type_casting=False)
+```
+
+`experience_keys` limits which experiences the call may bucket at all. `None` and `[]` both mean no
+filter, not no experiences, and an unknown key is skipped rather than raised. Narrowing does not
+shrink the roster `run_features()` returns: a feature that would have been enabled through an
+excluded experience comes back disabled.
+
+`type_casting=False` skips the cast and changes no decision. It is how you read a value the declared
+type cannot represent.
+
+The split is not symmetric with the experience methods. `enable_tracking=` and `enable_storage=` are
+experience-only, because the feature path neither reports nor persists. `experience_keys=` and
+`type_casting=` are feature-only.
 
 ---
 
