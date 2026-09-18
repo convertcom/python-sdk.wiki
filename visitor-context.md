@@ -32,8 +32,8 @@ Every context method that runs experiences or features accepts an optional attri
 # Per-call overlays are keyword-only and ephemeral. Visitor audiences via
 # attributes=, location rules via location_attributes=. enable_tracking (default
 # True) is also keyword-only — set it False to bucket without reporting the
-# bucketing event. There is no inline updateVisitorProperties or typeCasting flag —
-# use set_attributes() to persist visitor properties:
+# bucketing event. There is no inline updateVisitorProperties flag — use
+# set_attributes() to persist visitor properties:
 variation = context.run_experience(
     "experience-key",
     attributes={"plan": "pro"},

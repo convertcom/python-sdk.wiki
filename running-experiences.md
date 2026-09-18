@@ -23,6 +23,10 @@ targeted = context.run_experience(
 # A successful bucket enqueues a bucketing/activation event; pass enable_tracking=False
 # (keyword-only, default True) to bucket without reporting it on the wire:
 untracked = context.run_experience("experience-key", enable_tracking=False)
+
+# Suppress the sticky-bucketing persist for this call only; the returned result
+# is unchanged, and unrelated persistence (set_attributes / set_segments) is untouched:
+unstored = context.run_experience("experience-key", enable_storage=False)
 ```
 
 **Parameters:**
@@ -51,6 +55,10 @@ targeted = context.run_experiences(
 
 # Evaluate without reporting the bucketing events:
 untracked = context.run_experiences(enable_tracking=False)
+
+# Suppress the sticky-bucketing persist for this call only; the returned result
+# is unchanged, and unrelated persistence (set_attributes / set_segments) is untouched:
+unstored = context.run_experiences(enable_storage=False)
 ```
 
 **Parameters:**
@@ -72,6 +80,8 @@ Every context method that runs experiences or features accepts an optional attri
 | `updateVisitorProperties` | boolean | Whether to permanently update in-memory visitor properties |
 | `enableTracking` | boolean | Whether to track bucketing events immediately (default: `true`) |
 | `environment` | string | Override environment for this call |
+
+See [creating a user context](visitor-context) for the full attributes reference.
 
 ## BucketedVariation
 

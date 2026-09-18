@@ -14,6 +14,13 @@ from convert_sdk import FeatureStatus
 feature = context.run_feature("feature-key")
 if feature is not None and feature.status is FeatureStatus.ENABLED:
     headline = feature.variables.get("headline")  # cast to the variable's declared type
+
+# Limit evaluation to specific experiences, and skip the variable type cast:
+raw = context.run_feature(
+    "feature-key",
+    experience_keys=["specific-experience-key"],
+    type_casting=False,
+)
 ```
 
 **Parameters:**
@@ -33,13 +40,22 @@ Returns all features with their status and variable values for the current visit
 for feature in context.run_features():
     if feature.status is FeatureStatus.ENABLED:
         print("enabled:", feature.feature_key)
+
+# Limit evaluation to specific experiences, and skip the variable type cast:
+for feature in context.run_features(
+    experience_keys=["specific-experience-key"],
+    type_casting=False,
+):
+    print(feature.feature_key)
 ```
 
 **Parameters:**
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| attributes | object | No | Bucketing attributes (see [creating a user context](visitor-context) for the full attributes reference), plus `typeCasting` (boolean, default: `true`) |
+| attributes | object | No | Bucketing attributes (see [creating a user context](visitor-context) for the full attributes reference), plus: |
+| | | | `typeCasting` (boolean) -- auto-convert values to the variable's defined type (default: `true`) |
+| | | | `experienceKeys` (string[]) -- limit evaluation to specific experiences only |
 
 **Returns:** An array of `BucketedFeature` objects.
 
