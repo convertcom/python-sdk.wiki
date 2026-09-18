@@ -30,8 +30,11 @@ three complementary mechanisms:
 | `context.diagnose_entity(entity_type, key)` | `EntityDiagnostic` | any config entity by type + key |
 
 `diagnose_feature` takes `experience_keys=` so a diagnosis can be run against the same narrowed set
-as the call it is explaining. It does **not** take `type_casting=`: a diagnostic returns a reason and
-no variables, so the flag could not change its verdict.
+as the call it is explaining. Under an identical filter the two agree by construction —
+`diagnose_feature` resolves exactly when `run_feature` returns a result — so a diagnosis taken with
+the filter dropped is answering a different question from the call that surprised you. It does
+**not** take `type_casting=`: a diagnostic returns a reason and no variables, so the flag could not
+change its verdict.
 
 Every diagnostic is a **frozen dataclass** with four members:
 
@@ -82,7 +85,7 @@ directly with a JavaScript or PHP diagnosis:
 | `RESOLVED` | `"resolved"` | The request resolved to a concrete outcome |
 | `AUDIENCE_MISMATCH` | `"audience_mismatch"` | Visitor did not satisfy the experience's audience or location rules |
 | `EXPERIENCE_NOT_FOUND` | `"experience_not_found"` | No experience matched the requested key |
-| `FEATURE_NOT_IN_SELECTED_VARIATIONS` | `"feature_not_in_selected_variations"` | Feature is declared but the visitor's bucketed variation carries no change for it |
+| `FEATURE_NOT_IN_SELECTED_VARIATIONS` | `"feature_not_in_selected_variations"` | Feature is declared but no change for it reached the visitor — either the bucketed variation carries none, or the call's own `experience_keys` filter excluded the experience that would have |
 | `FEATURE_NOT_FOUND` | `"feature_not_found"` | No feature matched the requested key |
 | `GOAL_NOT_FOUND` | `"goal_not_found"` | No goal matched the requested key |
 | `ENTITY_NOT_FOUND` | `"entity_not_found"` | Config-entity lookup found no match (unknown key/id or unsupported `entity_type`) |
@@ -152,15 +155,24 @@ feat_diag = context.diagnose_feature("checkout-banner")
 if feat_diag.reason is DiagnosticReason.FEATURE_NOT_FOUND:
     print("feature key absent from config")
 elif feat_diag.reason is DiagnosticReason.FEATURE_NOT_IN_SELECTED_VARIATIONS:
-    print("visitor bucketed but variation carries no change for this feature")
+    print("no selected variation carries a change for this feature")
 elif feat_diag.resolved:
     print("feature is enabled for this visitor")
+
+# Diagnose the same narrowed call your code actually made:
+narrowed = context.diagnose_feature("checkout-banner", experience_keys=["checkout-test"])
 
 # Entity lookup — diagnose any config entity by type + key:
 ent_diag = context.diagnose_entity("experiences", "checkout-experiment")
 if ent_diag.reason is DiagnosticReason.ENTITY_NOT_FOUND:
     print("no experience with that key")
 ```
+
+`FEATURE_NOT_IN_SELECTED_VARIATIONS` does double duty: it is also the verdict for a
+feature your own `experience_keys` excluded, including the case where every key you
+passed is unknown. There is no separate filtered-out reason code, so when that verdict
+surprises you, re-run the diagnosis without the filter — if it resolves then, the filter
+was the cause rather than the visitor's bucketing.
 
 ---
 

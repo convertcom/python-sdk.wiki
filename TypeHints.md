@@ -104,7 +104,7 @@ Returned by `Context.run_feature()` and as elements of
 | `feature_key` | `str` | Human-readable feature key |
 | `feature_id` | `str` | Internal config id |
 | `status` | `FeatureStatus` | Always `ENABLED` when a result is returned |
-| `variables` | `Mapping[str, Any]` | Type-cast feature variables, read-only |
+| `variables` | `Mapping[str, Any]` | Feature variables, read-only; cast to their declared types unless the call passed a falsy `type_casting=`. Keys are always `str` |
 | `experience_key` | `str \| None` | Backing experience key, or `None` |
 | `variation_key` | `str \| None` | Backing variation key, or `None` |
 

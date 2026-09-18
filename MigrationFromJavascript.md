@@ -15,8 +15,8 @@ If you know the Convert FullStack **JavaScript SDK**, the Python SDK will feel c
 | `await context.setPreview({ experienceId, variationId })` | `context.set_preview(experience_id, variation_id)` | **Synchronous and positional** — no `await`, no input object. Resolution is eager in both SDKs. Takes ids, not keys. |
 | `parsePreviewParam(value)` | `parse_preview_param(value)` | Same top-level helper, same contract; returns a `(str, str)` tuple or `None` instead of an object or `null`. |
 | `{ debugToken }` | `SDKConfig(debug_token=...)` | Same config-route-only semantics and forced cache bypass. Python additionally declares the field `repr=False` so it never appears in a printed config. |
-| `context.runFeature(key, opts)` | `context.run_feature(key, experience_keys=..., type_casting=...)` | Returns typed `FeatureResult \| None`; variables cast to declared types. Both controls are keyword-only. JS's `enableTracking` and `enableStorage` are **not** accepted here — the feature path neither reports nor persists. |
-| `context.runFeatures(opts)` | `context.run_features(experience_keys=..., type_casting=...)` | Returns `list[FeatureResult]`. Narrowing does not shrink the roster: an excluded carrier yields a disabled feature, not a missing one. |
+| `context.runFeature(key, opts)` | `context.run_feature(key, experience_keys=..., type_casting=...)` | Returns typed `FeatureResult \| None`; variables cast to declared types unless `type_casting` is falsy. Both controls are keyword-only parameters in their own right, not members of an attributes object, and `type_casting` is judged by **truthiness** rather than by JS's key-presence rule. JS's `enableTracking` and `enableStorage` are **not** accepted here — the feature path neither reports nor persists. |
+| `context.runFeatures(opts)` | `context.run_features(experience_keys=..., type_casting=...)` | Returns `list[FeatureResult]` — resolved features only. Where the JS roster pads a miss with a `disabled` entry, Python omits it, so `experience_keys` makes the list shorter instead of flipping entries to disabled. |
 | `context.trackConversion(key, data)` | `context.track_conversion(key, revenue=..., conversion_data=...)` | Returns `ConversionResult`; unknown goal is never an exception. |
 | `context.setDefaultSegments(segments)` | `context.set_segments(segments)` | Persists default segments, kept strictly separate from `set_attributes`. |
 | `context.runCustomSegments(keys, attrs)` | `context.run_custom_segments(keys, rule_data=...)` | Returns typed `CustomSegmentsResult`. |
@@ -126,11 +126,17 @@ from convert_sdk import FeatureStatus
 
 feature = context.run_feature("checkout-banner")
 if feature is not None:
-    print(feature.status.value)       # "enabled" or "disabled"
+    print(feature.status.value)       # always "enabled" — a miss is None, not a disabled result
     print(dict(feature.variables))    # type-cast per feature definition
+
+# The two per-call controls are keyword arguments, not keys inside an attributes object:
+narrowed = context.run_feature("checkout-banner", experience_keys=["checkout-test"])
+uncast = context.run_feature("checkout-banner", type_casting=False)
 ```
 
 `FeatureStatus` is a string enum. Compare against the enum member (`feature.status == FeatureStatus.ENABLED`) rather than the raw string for type safety.
+
+JS carries `typeCasting` and `experienceKeys` inside the one `BucketingAttributes` object handed to `runFeature`. Python splits them into keyword-only parameters, because `attributes=` already means something else here — the visitor-attribute overlay. A control smuggled into `attributes=` is therefore read as a visitor attribute and has no effect as a control. `diagnose_feature` takes `experience_keys=` too, but never `type_casting=`; see [Diagnostics](Diagnostics) and [Code Examples § feature evaluation](CodeExamples#feature-evaluation).
 
 ## Tracking conversions
 

@@ -369,7 +369,7 @@ for f in context.run_features():
 ```
 
 Both `run_feature` and `run_features` accept `attributes=` and `location_attributes=` overlays, and
-two controls of their own:
+two keyword-only controls of their own:
 
 ```python
 # narrow which experiences may carry the feature
@@ -379,17 +379,32 @@ feature = context.run_feature("checkout-banner", experience_keys=["checkout-test
 feature = context.run_feature("checkout-banner", type_casting=False)
 ```
 
-`experience_keys` limits which experiences the call may bucket at all. `None` and `[]` both mean no
-filter, not no experiences, and an unknown key is skipped rather than raised. Narrowing does not
-shrink the roster `run_features()` returns: a feature that would have been enabled through an
-excluded experience comes back disabled.
+`experience_keys` narrows the evaluation itself, not the result — an excluded experience is never
+bucketed at all. `None`, an omitted argument, `[]`, and a bare `str` all mean *no filter*, not *no
+experiences*; an unknown key is skipped rather than raised, every key unknown simply omits the
+feature, and duplicates collapse. The parameter is typed `Sequence[str]`, but a one-shot iterable
+works too: `run_features()` materialises it once before its per-feature loop, so a generator still
+filters the second feature.
 
-`type_casting=False` skips the cast and changes no decision. It is how you read a value the declared
-type cannot represent.
+Narrowing **does** shrink what `run_features()` returns. A feature reachable only through an
+excluded experience is omitted from the list — it never comes back as a `DISABLED` entry, matching
+the `None` that `run_feature` returns for the same miss.
+
+When two experiences both carry the same feature, the filter therefore decides precedence as well
+as membership. The order is the config's, never yours: the first declaring experience in config
+order that resolves wins, and reordering your own keys changes nothing.
+
+`type_casting=False` skips only the cast — same feature, same experience, same variation, every
+other field identical. Truthiness decides, like `enable_tracking=` / `enable_storage=`: `None`, `0`
+and `""` all switch casting off. Uncast is lossy rather than more faithful — a `json` variable
+comes back as its stored string — so reach for it to inspect what the config actually holds. The
+cast worth bypassing is `boolean`, which coerces anything it does not recognise: a stored `"on"`
+casts to `False`. Variable keys are `str` either way.
 
 The split is not symmetric with the experience methods. `enable_tracking=` and `enable_storage=` are
 experience-only, because the feature path neither reports nor persists. `experience_keys=` and
-`type_casting=` are feature-only.
+`type_casting=` are feature-only — and of those two, only `experience_keys=` extends to
+`diagnose_feature()`; see [Diagnostics](Diagnostics).
 
 ---
 
