@@ -45,7 +45,7 @@ Key guarantees:
 - **Publish-before-release** — the `release` job `needs: [prepare, publish-pypi]`, so a failed PyPI upload skips tagging and the Release; the next qualifying merge retries the same version.
 - **Fork-PR safeguard** — the release jobs are guarded by `github.event.workflow_run.event == 'push'`, so a fork PR's CI run can never trigger a release. **Do not remove this guard.**
 - **Workflow-name coupling (load-bearing)** — `release.yml`'s `workflow_run.workflows` is `['CI']`, which must match `ci.yml`'s `name: CI` exactly. Renaming either side silently breaks releases.
-- **Third-party actions are pinned to a commit SHA**, not a tag — `astral-sh/setup-uv` in `ci.yml` and `release.yml`, and `pypa/gh-action-pypi-publish` in `release.yml`. A tag is mutable, so `@v5` can be repointed at new code by whoever owns that repository; a SHA cannot. `gh-action-pypi-publish` is the one that matters most, because it holds the OIDC identity that uploads to PyPI. GitHub's own `actions/*` (`checkout`, `setup-node`, `upload-artifact`, `download-artifact`) stay on tags — the pinning targets third-party supply chain, not first-party. **Bumping a pinned action means changing the SHA and the trailing `# vN` comment together**; changing only the comment leaves the old code running while the workflow reads as upgraded.
+- **Third-party actions are pinned to a commit SHA**, not a tag — `astral-sh/setup-uv` in `ci.yml` and `release.yml`, and `pypa/gh-action-pypi-publish` in `release.yml`. A tag is mutable, so `@v5` can be repointed at new code by whoever owns that repository; a SHA cannot. `gh-action-pypi-publish` is the one that matters most, because it holds the OIDC identity that uploads to PyPI. GitHub's own `actions/*` (`checkout`, `setup-node`, `upload-artifact`, `download-artifact`) stay on tags — the pinning targets third-party supply chain, not first-party. **Bumping a pinned action means changing the SHA and the trailing `# vN` comment together**; changing only the comment leaves the old code running while the workflow reads as upgraded. **Resolve that SHA with `git rev-parse <tag>^{commit}` — peel it.** Where a release carries an annotated tag, the tag object's own id is not a commit, and `pypa/gh-action-pypi-publish` turns `github.action_ref` into a GHCR image tag verbatim; no image exists under a tag-object id, so an unpeeled id fails the job with `manifest unknown` before `twine` ever runs. `.github/dependabot.yml` now raises these bumps on a weekly `github-actions` schedule and writes the peeled SHA itself — prefer reviewing and merging those PRs to hand-editing the pin.
 
 ---
 
@@ -80,6 +80,7 @@ A merge whose commits are all no-release types runs the workflow, determines no 
 | Parity | pytest `tests/parity/` | 100% pass — **release-blocking** (see below) |
 | Dependency bounds | uv lower + upper | Both edges must pass (see below) |
 | Build | `uv build` | Wheel + sdist must build cleanly |
+| Metadata | `twine check` (pinned `twine==7.0.0`) | Distribution metadata must be acceptable to the **same twine the publish action ships** — see below |
 
 Reproduce the local gates in one shot:
 
@@ -88,7 +89,43 @@ uv sync --group dev
 uv run python scripts/verify_release.py
 ```
 
-`verify_release.py` exits non-zero if any gate fails and prints a per-gate PASS/FAIL summary. It is the maintainer's local mirror of CI (Ruff, mypy, pytest + coverage floors, evaluation coverage, parity, `uv build`).
+`verify_release.py` exits non-zero if any gate fails and prints a per-gate PASS/FAIL summary. It is the maintainer's local mirror of CI (Ruff, mypy, pytest + coverage floors, evaluation coverage, parity, `uv build`) — **but it stops at `uv build` and does not run the `twine check` metadata gate**, so an all-green local run does not by itself rule out the publish-time failure described next.
+
+### The build backend and the uploader are version-coupled
+
+`uv build` resolves the build backend from `[build-system] requires` in `pyproject.toml` **at build
+time**, and the backend decides the wheel's `Metadata-Version`. `pypa/gh-action-pypi-publish` ships
+a pinned `twine`, and `twine` hard-codes the set of metadata versions it accepts. So a backend new
+enough to emit a metadata version the pinned uploader does not know **breaks the publish and only
+the publish** — after the merge, on `main`, with CI already green.
+
+That is a measured outage, not a hypothetical. The `2.1.0` publish failed with
+`InvalidDistribution: Invalid distribution metadata: '2.5' is not a valid metadata version`:
+hatchling 1.32.0 had begun emitting `Metadata-Version: 2.5` while the pinned publish action still
+carried `twine==6.1.0`, which freezes its accepted list. No `6.x` accepts `2.5`; `twine==7.0.0`
+does.
+
+Two things keep it from recurring, and they are not interchangeable:
+
+- **The guard** is the `twine check (same twine the publish action runs)` step in the `build` job of
+  `.github/workflows/ci.yml`. Its `twine` version must stay **equal** to the one the pinned
+  `pypa/gh-action-pypi-publish` in `release.yml` ships. The two move together — bumping the action
+  without bumping this step re-opens the exact gap it closes.
+- **The cap** is `requires = ["hatchling<2"]` in `pyproject.toml`. It is a convention, **not** a
+  guard: both core-metadata bumps so far (hatchling 1.30.0 and 1.32.0) landed inside `1.x`, so the
+  cap would not have caught this one.
+
+**Do not turn the cap into a floor.** `hatchling>=1.31` is wrong here — hatchling requires Python
+>=3.10 from 1.28.0, while the SDK's `requires-python` is `>=3.9`, so a floor makes
+`build-system.requires` unsatisfiable on the bottom matrix row. Under `hatchling<2` the backend
+resolves per interpreter instead (measured: 3.9 resolves hatchling 1.27.0, metadata 2.4; 3.13
+resolves 1.32.0, metadata 2.5), and `twine==7.0.0` accepts both. The release build runs on 3.13 —
+the `prepare` job in `release.yml` does `uv python install 3.13` before `uv build`.
+
+> **A green Release run does not prove the publish path works.** With no releasable commits the
+> `publish-pypi` job is *skipped* and the workflow still reports success. Two Release runs passed
+> that way while the upload was already broken, so the break surfaced only on the next real
+> publish — five weeks later. The `twine check` gate is what moves that signal back onto every PR.
 
 ### pytest is split on an environment marker, not pinned to one line
 
@@ -153,6 +190,8 @@ Parity fixtures are checked in so CI does not require a Node.js runtime. Regener
 `httpx` is the SDK's **only** runtime dependency. The bucketing layer ships a pure-Python MurmurHash3-32 implementation — there is no `mmh3` or other hashing dependency.
 
 `pyproject.toml` declares a compatible-release **range** (`httpx>=0.28,<1.0`). Exact lower-bound pins live **only** in `ci/lower-bounds-overrides.txt`. Never put exact pins in `pyproject.toml`.
+
+**`[build-system] requires` is governed separately from this policy.** The `hatchling<2` cap there bounds the *build backend*, not a runtime dependency: `bounds-check` never exercises it, `ci/lower-bounds-overrides.txt` does not cover it, and Dependabot is deliberately scoped to `github-actions` only in `.github/dependabot.yml` precisely because it cannot reason about these bounds or the matrix that checks them. What constrains the backend is the `twine check` gate — see *The build backend and the uploader are version-coupled* above.
 
 The `bounds-check` CI job verifies both edges:
 
@@ -253,9 +292,11 @@ PyPI does not allow replacing or overwriting an already-published version. To re
 | Symptom | Likely cause | Fix |
 |---------|--------------|-----|
 | Release workflow didn't run | CI didn't succeed on `main`, or the run wasn't a `push` event | Check the `CI` run on `main`; the release only fires on a successful push-triggered CI run |
-| Release ran but published nothing | Only no-release commit types (`chore`/`docs`/`ci`/`test`/`style`/`perf`/`refactor`) since the last tag | Expected — merge a `feat:`/`fix:`/`BREAKING` change to cut a release |
+| Release ran but published nothing | Only no-release commit types (`chore`/`docs`/`ci`/`test`/`style`/`perf`/`refactor`) since the last tag | Expected — merge a `feat:`/`fix:`/`BREAKING` change to cut a release. Note `publish-pypi` is *skipped*, so a green run here proves nothing about the upload path |
 | OIDC 403 on publish | Trusted Publisher entry misconfigured | Verify owner / repo / workflow / environment on pypi.org match exactly |
 | Publish job hangs / never starts | `pypi` Environment has a required reviewer or wait timer | Remove all required reviewers and wait timers from the `pypi` environment |
+| `InvalidDistribution: Invalid distribution metadata: '<N.N>' is not a valid metadata version` | The build backend emits a newer core-metadata version than the `twine` the pinned publish action ships | Bump `pypa/gh-action-pypi-publish` in `release.yml` to a release carrying a `twine` that accepts it, and raise the `twine check` pin in `ci.yml`'s `build` job to match — both together |
+| Publish fails `manifest unknown` before `twine` runs | The publish action is pinned to an **annotated tag object's** id rather than the peeled commit | Re-pin with `git rev-parse <tag>^{commit}`; the action uses `github.action_ref` as a GHCR image tag and no image exists under a tag-object id |
 | GitHub Release / tag missing after a successful publish | The `release` job failed (e.g. `prepareCmd` stamp) | Re-check the `release` job logs; the version is already on PyPI, so ship a forward `fix:` to advance |
 | `yarn release:dry-run` says "not triggered in a known release branch" | Running off `main` | Expected off `main` — this is informational, not an error |
 | `Cannot find module '<preset>'` | `.yarnrc.yml` linker wrong | Ensure `.yarnrc.yml` contains `nodeLinker: node-modules` (it also carries `npmMinimalAgeGate` — keep both) |
