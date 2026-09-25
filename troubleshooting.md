@@ -52,6 +52,8 @@
 
 ### Tracking Events Not Appearing
 
+If requests return `200 OK` but nothing appears in Live Logs, see [HTTP 200 but No Live Logs](#http-200-but-no-live-logs) below.
+
 - **Cause:** Tracking is disabled, events are still queued, or the SDK key is invalid
 - **Solution (JS):** Ensure `network.tracking` is not `false` in the config. Call `releaseQueues()` to flush pending events. Verify the SDK key. Check that `enableTracking` is not `false` in method attributes.
 - **Solution (PHP):** Ensure `network.tracking` is not `false` in the config. Call `releaseQueues()` or `flush()` to send pending events. Verify the SDK key. The shutdown handler should flush automatically in PHP-FPM, but in CLI scripts you may need to call `flush()` explicitly.
@@ -59,6 +61,15 @@
 - **Solution (Ruby):** Ensure `tracking` is not `false` in the config (the global switch always wins over a per-call track). Call `flush` (alias `release_queues`) to send pending events. The PID-guarded `at_exit` handler flushes on process exit, but when `flush_interval` is set to `nil` (Lambda / CLI) you must call `flush` explicitly. Verify `enable_tracking` is not `false` in the call attributes.
 - **Solution (iOS):** Ensure tracking isn't disabled at any of the three layers — static `ConvertConfiguration.networkTracking = false`, runtime `await sdk.setTrackingEnabled(false)`, or per-call `enableTracking: false`. Offline events are queued durably in Application Support and ship when connectivity returns; a background `URLSession` also completes delivery after the app is suspended.
 - **Solution (Python):** `track_conversion` (and the bucketing/activation event enqueued by `run_experience` / `run_experiences`) only enqueues — it never sends over the network. Events deliver when `batch_size` (default 10) fills, when the opt-in `auto_flush_interval_ms` timer fires, on a best-effort `atexit` hook, or when you call `core.flush()`. In short-lived runtimes (Lambda / CLI) leave `auto_flush_interval_ms` unset and call `core.flush()` explicitly before exit. If experiment *exposures* aren't appearing, verify you didn't pass `enable_tracking=False` on the run call — it suppresses the bucketing event per call (default is `True`). A `ConversionStatus.GOAL_NOT_FOUND` result (not an exception) means the goal key is absent from the loaded config — verify the `sdk_key` and the goal key.
+
+### HTTP 200 but No Live Logs
+
+The tracking server answers `200 OK` even when it drops the events, so a successful response does not prove the events were recorded.
+
+- **Cause:** The visitor ID contains a character outside `0-9`, `a-z`, `A-Z`, `.`, `-` and `_`. A common example is an Auth0 user ID such as `auth0|64f1c2…`, or an email address.
+- **Solution:** Pass an ID that matches `^[0-9a-zA-Z._-]+$`. If your own ID contains other characters, pass its SHA-256 hex digest instead. See [Visitor ID Format](visitor-context).
+- **Cause (direct endpoint only):** The request uses a default HTTP client `User-Agent`, so the bot filter drops it.
+- **Solution (direct endpoint only):** Set a `User-Agent` that contains `ConvertAgent/<version>`. See [Direct Tracking Endpoint](direct-tracking-endpoint).
 
 ### Config Validation Failed (PHP only)
 

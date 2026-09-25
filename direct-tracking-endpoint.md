@@ -53,7 +53,7 @@ Each entry inside `visitors` carries:
 
 | Field | Type | Description |
 |---|---|---|
-| `visitorId` | string | The unique visitor identifier you are tracking |
+| `visitorId` | string | The unique visitor identifier you are tracking. Only `0-9`, `a-z`, `A-Z`, `.`, `-` and `_` are allowed. Keep it to 64 characters or fewer — see [Visitor ID Format](visitor-context) |
 | `events` | array | One entry per event for that visitor (bucketing or conversion) |
 | `segments` | object | Optional segment data (browser, country, source, campaign, custom) |
 
@@ -93,6 +93,7 @@ curl -X POST "https://metrics.convertexperiments.com/v1/track/${SDK_KEY}" \
 After your first event lands, open the project's Live Logs in the Convert dashboard. If you see your bucketing or conversion entries appear within a few seconds, the request is being accepted and attributed correctly. If Live Logs stay empty:
 
 - Confirm the `User-Agent` header on every outbound request contains `ConvertAgent/<version>`. A single missing header is enough for the bot filter to silently drop the request.
+- Confirm every `visitorId` matches `^[0-9a-zA-Z._-]+$`. The tracking server drops a visitor whose ID contains any other character, such as `|` or `@`, and still answers `200 OK`. See [Visitor ID Format](visitor-context).
 - Confirm `accountId`, `projectId`, `visitorId`, `experienceId`, and `variationId` exactly match values that exist in your project. Events referencing experience IDs that are not in the project's active experiments are rejected downstream.
 - See [Troubleshooting](troubleshooting) for broader diagnostic steps.
 

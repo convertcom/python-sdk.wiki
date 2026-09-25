@@ -2,6 +2,24 @@
 
 A `Context` ties all SDK actions to a specific visitor. A unique visitor ID is required for deterministic bucketing -- as long as the ID stays the same, bucketing is consistent. On new experiments, ramping total traffic up or down keeps everyone in place too (see [Bucketing Algorithm](bucketing-algorithm)); a [persistent DataStore](persistent-datastore) preserves assignments across the config changes that *do* move visitors, such as re-weighting variations.
 
+## Visitor ID Format
+
+A visitor ID must be a non-empty string that uses only these characters:
+
+- letters `a-z` and `A-Z`
+- digits `0-9`
+- dot `.`, hyphen `-` and underscore `_`
+
+As a regular expression, the rule is `^[0-9a-zA-Z._-]+$`.
+
+Keep the ID to 64 characters or fewer. One longer ID can stop reports from using visitor-level revenue statistics for its whole variation. An ID over 256 characters may not be tracked at all.
+
+The Convert tracking server enforces this rule. It drops every event for a visitor whose ID breaks it. It still answers `200 OK`, so the request looks successful. The events never reach your reports or Live Logs. In a request that carries several visitors, only the visitor with the invalid ID is dropped.
+
+Bucketing still works on an invalid ID, so the variation renders as normal. Only the tracking is lost, which makes the problem easy to miss.
+
+IDs from identity providers and user tables break the rule most often. An Auth0 user ID such as `auth0|64f1c2…` contains `|`, and an email address contains `@`. URL-encoding does not help, because `%` is not allowed either. Pass the SHA-256 hex digest of such an ID instead, which is exactly 64 characters. Do not use a longer digest such as SHA-512. A hex string uses only allowed characters, and the same input always gives the same ID.
+
 ## Creating a User Context
 
 ```python Python

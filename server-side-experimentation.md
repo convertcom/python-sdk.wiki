@@ -23,7 +23,7 @@ If your experiment lives entirely on a single page rendered in the browser with 
 Server-side bucketing depends on a stable visitor ID. The SDK doesn't generate one for you — `createContext(visitorId, …)` accepts the ID you provide, and your bucketing decision is only as deterministic as that ID. A few approaches:
 
 - **Read a cookie if present, set one if not.** Common for browser-facing requests. The same cookie can be read by the server (to bucket) and the client (to attribute later conversions to the same visitor). Pick a stable cookie name and document it for the rest of your team.
-- **Use your own session / user ID** when the visitor is authenticated. Reuse whatever ID identifies the user across sessions in your system.
+- **Use your own session / user ID** when the visitor is authenticated. Reuse whatever ID identifies the user across sessions in your system. The ID must follow the rule in [Visitor ID Format](visitor-context). For an ID that breaks it, such as an Auth0 `auth0|…` ID, pass its SHA-256 hex digest instead. Otherwise the tracking server silently drops that visitor's events.
 - **Synthesize an ID from a request fingerprint** as a last resort for environments without cookies (e.g. API clients). Be aware that fingerprint-based IDs aren't stable across IP or User-Agent changes.
 
 Whichever you pick, persist the ID *before* you call `createContext`, and make sure the same ID is used everywhere downstream — server-side rendering, client-side hydration, conversion tracking, and any other Convert SDK call for that visitor.
