@@ -41,10 +41,10 @@ Install the Convert Fullstack SDK for your platform. See the per-SDK quickstarts
 | SDK | Installation | Quickstart |
 |-----|-------------|------------|
 | JavaScript / TypeScript | `npm install @convertcom/js-sdk` | [JavaScript Quickstart](https://github.com/convertcom/javascript-sdk/wiki/Quickstart) |
-| PHP 8.2+ | `composer require convertcom/convertcom-php-sdk` | [PHP Quickstart](https://github.com/convertcom/php-sdk/wiki/Quickstart) |
+| PHP 8.2+ | `composer require convertcom/php-sdk` | [PHP Quickstart](https://github.com/convertcom/php-sdk/wiki/Quickstart) |
 | Kotlin / Java (minSdk 24) | `implementation("com.convert:sdk-android:+")` | [Android Quickstart](https://github.com/convertcom/android-sdk/wiki/Quickstart) |
 | Ruby 3.1+ | `gem install convert_sdk` | [Ruby Quickstart](https://github.com/convertcom/ruby-sdk/wiki/Quickstart) |
-| Swift 6 (iOS 15+) | `.package(url: "https://github.com/convertcom/ios-sdk.git", from: "1.0.0")` | [iOS Quickstart](https://github.com/convertcom/ios-sdk/wiki/Quickstart) |
+| Swift 6 (iOS 15+) | `.package(url: "https://github.com/convertcom/ios-sdk.git", from: "2.0.0")` | [iOS Quickstart](https://github.com/convertcom/ios-sdk/wiki/Quickstart) |
 | Python 3.9+ | `pip install convert-python-sdk` | [Python Quickstart](Quickstart) |
 
 ## Step 4: Initialize, Create Context, and Run an Experiment

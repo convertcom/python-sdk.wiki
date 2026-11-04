@@ -58,7 +58,7 @@ Other experience types and change types exist in the broader Convert platform (f
 | SDK | Language | Installation |
 |-----|----------|-------------|
 | [JavaScript SDK](https://github.com/convertcom/javascript-sdk) | JavaScript / TypeScript | `npm install @convertcom/js-sdk` or `yarn add @convertcom/js-sdk` |
-| [PHP SDK](https://github.com/convertcom/php-sdk) | PHP 8.2+ | `composer require convertcom/convertcom-php-sdk` |
+| [PHP SDK](https://github.com/convertcom/php-sdk) | PHP 8.2+ | `composer require convertcom/php-sdk` |
 | [Android SDK](https://github.com/convertcom/android-sdk) | Kotlin / Java (minSdk 24) | `implementation("com.convert:sdk-android:+")` from Maven Central |
 | [Ruby SDK](https://github.com/convertcom/ruby-sdk) | Ruby 3.1+ (zero runtime deps) | `gem install convert_sdk` or `bundle add convert_sdk` |
 | [iOS SDK](https://github.com/convertcom/ios-sdk) | Swift 6 (iOS 15+ / macOS 12+ / tvOS 15+) | `.package(url: "https://github.com/convertcom/ios-sdk.git")` (SPM) or `pod 'ConvertSwiftSDK'` |
