@@ -8,6 +8,14 @@ Persistence also enables cross-request conversion attribution in PHP. For exampl
 
 > **Android and iOS:** these SDKs persist sticky bucketing decisions and visitor state automatically in app-private storage (Android `SharedPreferences` plus on-disk files; iOS Keychain plus Application Support) — there is no DataStore interface to implement. The rest of this guide applies to the JavaScript, PHP, Python, and Ruby SDKs.
 
+## Conversion Deduplication
+
+The SDK keeps goal state in the same DataStore as bucketing decisions. When a visitor triggers a goal, the SDK records it. The SDK does not send that conversion again for the same visitor.
+
+Without a DataStore, that goal state lives in memory only. It lasts only as long as the process or page that holds it. After that, the SDK can send the same conversion again. With a persistent DataStore, the SDK reads the stored goal state and skips the repeat before it is sent.
+
+A persistent DataStore is optional. Convert also removes a repeat goal hit at its servers for about 30 minutes. Accounts with the Persistent Data Store feature get a longer window.
+
 ## The DataStore Interface
 
 The JavaScript, PHP, and Ruby SDKs expect a DataStore with two methods:
