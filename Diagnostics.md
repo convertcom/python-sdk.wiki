@@ -304,6 +304,13 @@ logging.getLogger("convert_sdk").setLevel(logging.WARNING)
 context.set_preview("100342", "999999")   # unknown variation -> WARNING, no forcing
 ```
 
+Outside evaluation, the bundled `HttpxTransport` logs one `WARNING` for each
+config-fetch attempt it retries. The record carries `event=config.updated`, the
+redacted `endpoint`, the `status_code` and a `retry_count` of `1` or `2`. A
+connection error or a timeout has no status, so its record omits `status_code`.
+Such a record means one attempt failed and another follows. It does not mean the
+fetch failed — see [Configuration § Retries](Configuration#retries).
+
 ---
 
 ## Support triage workflow

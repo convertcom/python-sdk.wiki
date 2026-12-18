@@ -163,7 +163,7 @@ transport = TransportConfig(
 | Field | Type | Default | Purpose |
 |-------|------|---------|---------|
 | `base_url` | `str` | `"https://cdn-4.convertexperiments.com"` | HTTPS base URL of the config-serving endpoint. The transport appends `/api/v1/config/{sdkKey}` to form the full config route. Must use the `https` scheme — a non-HTTPS URL raises `TransportError` at construction, before any network I/O (NFR8: TLS-only transport). |
-| `timeout` | `float` | `10.0` | Per-request timeout in seconds, applied to both config-fetch and tracking delivery. |
+| `timeout` | `float` | `10.0` | Per-request timeout in seconds, applied to both config-fetch and tracking delivery. A config fetch can make up to three requests, each with this timeout — see [Retries](#retries). |
 | `auth_secret` | `str \| None` | `None` | Optional bearer secret sent as an `Authorization: Bearer <secret>` header on config-fetch and tracking requests. Never logged. |
 | `headers` | `Mapping[str, str]` | `{}` | Optional extra headers appended to every config-fetch request. |
 | `verify_tls` | `bool` | `True` | Whether the `httpx` client verifies TLS certificates. Set to `False` only for development against a local HTTPS proxy. |
@@ -184,6 +184,29 @@ except TransportError as exc:
     print("rejected:", exc)
 # TransportError: transport base_url must use HTTPS (TLS-only transport, NFR8); got scheme='http'
 ```
+
+### Retries
+
+`TransportConfig` has no retry field. The bundled transport retries a failed
+config fetch with a fixed policy:
+
+- It makes up to three attempts. It waits 0.1 s before the second attempt and
+  0.3 s before the third.
+- It retries only a transient failure: one with no HTTP status, such as a
+  connection error or a timeout, or one with a 5xx status.
+- It raises any other failure at once, such as a 4xx status or a response body
+  that is not a JSON object.
+- Each retried attempt logs one `WARNING` record through the diagnostic logger.
+  See [Diagnostics § WARNING-level records](Diagnostics#warning-level-records).
+- When the last attempt fails, the transport raises that attempt's
+  `ConfigLoadError` unchanged.
+
+The retry covers the config fetch in `initialize()` and in every background
+refresh. The transport does not retry the preview fetch (`?exp=`) or tracking
+delivery. Each of those makes at most one attempt per call. The policy lives in
+`HttpxTransport.fetch_config` (`convert_sdk.adapters.transport.httpx_transport`),
+not in `Core`. A custom transport passed as `Core(config, transport=...)` gets no
+retry from the SDK.
 
 ---
 
@@ -235,6 +258,9 @@ All validation runs in `RefreshConfig.__post_init__` and raises
 - On every successful swap the SDK emits `LifecycleEvent.CONFIG_UPDATED`.
 - A transient failure leaves the prior snapshot in place; the worker backs off
   exponentially up to `backoff_max_seconds`.
+- With the bundled transport, each refresh fetch makes its
+  [retry attempts](#retries) first. The worker counts the cycle as one failure
+  only when every attempt fails.
 - Persistent failures are logged through the diagnostic logger (never crash the
   host process).
 - The worker is a **daemon thread** and never blocks interpreter exit.

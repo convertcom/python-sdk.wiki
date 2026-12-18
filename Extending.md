@@ -173,6 +173,14 @@ class RetryingTransport:
         self.close()
 ```
 
+The bundled `HttpxTransport` already retries a transient config-fetch failure —
+see [Configuration § Retries](Configuration#retries). Wrapping it in
+`RetryingTransport` multiplies the attempts, because each outer attempt runs the
+full inner sequence. With `max_retries=3`, one fetch can send up to nine
+requests. `Core` calls `fetch_config` once per initialization and once per
+refresh cycle. A custom transport therefore retries within a fetch only if it
+implements a policy like this one.
+
 ### Optional: supporting preview fetch
 
 `Context.set_preview()` can force a variation for an experiment that is **not**
@@ -220,8 +228,9 @@ remote endpoint to query at all.
 The bundled `HttpxTransport` already implements the method. It memoizes each
 resolved `(sdk_key, experience_id)` body process-wide for 60 seconds; a failed
 fetch is never memoized, so a transient error cannot strand a QA session for the
-whole window. If you write your own, caching is your call — the SDK adds none
-around the Protocol.
+whole window. Unlike `HttpxTransport.fetch_config`, the preview fetch makes at
+most one attempt per call, with no inline retry. If you write your own, caching
+is your call — the SDK adds none around the Protocol.
 
 ---
 

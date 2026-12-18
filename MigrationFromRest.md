@@ -12,7 +12,7 @@ If you integrate with Convert today by calling the HTTP endpoints directly — f
 | Conversion POST | Manual JSON construction + one `POST` per event | `context.track_conversion(goal_key, ...)` then `core.flush()` |
 | Batching | Manual or absent | Automatic — configurable `SDKConfig.batch_size` (default `10`) |
 | Deduplication | Manual per-visitor state | Built-in `(visitor_id, goal_id)` dedup via `DataStore` |
-| Retry logic | Manual | Re-call `core.flush()` after a `TrackingDeliveryError` |
+| Retry logic | Manual | Config fetch: the built-in transport retries a transient failure, up to three attempts — see [Configuration § Retries](Configuration#retries). Tracking: re-call `core.flush()` after a `TrackingDeliveryError` |
 
 The SDK fetches config exactly once like your existing REST call does, then holds an **immutable config snapshot** and evaluates locally on every request — there is no per-evaluation network call.
 

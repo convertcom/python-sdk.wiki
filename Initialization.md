@@ -56,6 +56,14 @@ malformed config raises `InvalidConfigError`. A non-HTTPS `base_url` raises
 `TransportError` at `TransportConfig` construction, before any network I/O
 (NFR8: TLS-only transport).
 
+The built-in transport retries a transient fetch failure before it raises. A
+failure is transient when it has no HTTP status, such as a connection error or a
+timeout, or when it has a 5xx status. The transport makes up to three attempts
+and waits 0.1 s, then 0.3 s, between them. Any other failure, such as a 4xx
+status or a body that is not a JSON object, raises `ConfigLoadError` at once.
+When the last attempt also fails, `initialize()` raises its `ConfigLoadError`
+unchanged. See [Configuration § Retries](Configuration#retries).
+
 Customise the transport endpoint, timeout, or TLS behavior via
 `TransportConfig` on `SDKConfig.transport`:
 
